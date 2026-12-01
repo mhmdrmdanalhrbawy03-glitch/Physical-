@@ -267,12 +267,13 @@ input{font-family:inherit}
           </div>
         </div>
         <div class="field"><label for="name">الاسم الكامل</label><input id="name" autocomplete="name" maxlength="60" placeholder="مثال: أحمد محمد علي"></div>
-        <div class="field"><label for="code">كود الطالب أو رقم الموبايل</label><input id="code" inputmode="text" maxlength="30" placeholder="يُستخدم لتمييزك في لوحة الشرف" dir="ltr" style="text-align:right"></div>
+        <div class="field"><label for="code">رقم الهاتف (إجباري)</label><input id="code" type="tel" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:right" required></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn gold" id="btnStart" style="flex:1">ابدأ الامتحان</button>
           <button class="btn ghost" id="btnBoard1">لوحة الشرف</button>
         </div>
         <ul class="rules">
+          <li>يجب إدخال الاسم الكامل ورقم هاتف صحيح قبل بدء الامتحان.</li>
           <li>الأسئلة وترتيب الاختيارات يتغيّران عشوائياً في كل محاولة.</li>
           <li>يمكنك تغيير إجابتك والرجوع لأي سؤال قبل التسليم.</li>
           <li>عند انتهاء الوقت يُسلَّم الامتحان تلقائياً، ويُحفظ تقدّمك لو أغلقت الصفحة.</li>
@@ -500,7 +501,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const mmss = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 const human = s => { const m = Math.floor(s / 60), r = s % 60; return m ? `${m} د ${r} ث` : `${r} ث`; };
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2800); }
+function toast(msg, duration = 2800) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), duration); }
 function show(id) { $$('.screen').forEach(e => e.classList.toggle('active', e.id === id)); window.scrollTo(0, 0); }
 const openM  = id => $(id).classList.add('show');
 const closeM = id => $(id).classList.remove('show');
@@ -526,13 +527,14 @@ function initStart() {
 function startExam() {
   const name = $('#name').value.trim(), code = $('#code').value.trim();
   if (name.length < 2) { toast('اكتب اسمك الكامل (حرفان على الأقل)'); $('#name').focus(); return; }
-  if (code.length < 3) { toast('اكتب كود الطالب أو رقم الموبايل (3 أحرف على الأقل)'); $('#code').focus(); return; }
+  if (!/^01[0-9]{9}$/.test(code)) { toast('رقم الهاتف مطلوب ويجب أن يتكون من 11 رقمًا ويبدأ بـ 01'); $('#code').focus(); return; }
   const mode = 'full', cfg = MODES.full;
   try { localStorage.setItem('phx_last_user', JSON.stringify({ name, code })); } catch (e) {}
   const idx = shuffle(Q.map((_, i) => i)).slice(0, cfg.count);
   const items = idx.map(qi => ({ qi, ord: shuffle([0, 1, 2, 3]) }));
   const now = Date.now();
-  S = { name, code, mode, items, ans: {}, flag: {}, cur: 0, startAt: now, dur: cfg.minutes * 60, endAt: now + cfg.minutes * 60000, tabs: 0, done: false };
+  S = { name, code, mode, items, ans: {}, flag: {}, cur: 0, motivationShown: false, startAt: now, dur: cfg.minutes * 60, endAt: now + cfg.minutes * 60000, tabs: 0, done: false };
+  S.startMotivationShown = false;
   persist(); enterExam();
 }
 
@@ -541,6 +543,11 @@ function enterExam() {
   $('#whoName').textContent = S.name;
   $('#whoMode').textContent = `${MODES[S.mode].label} · ${S.items.length} سؤالاً`;
   buildPalette(); renderQ(); tick();
+  if (!S.startMotivationShown) {
+    S.startMotivationShown = true;
+    persist();
+    toast('✨ ابدأ بثقة وهدوء! اقرأ كل سؤال بعناية، وثق في مذاكرتك. أنت قادر على تحقيق نتيجة تفرحك.', 5600);
+  }
   clearInterval(timerId); timerId = setInterval(tick, 250);
 }
 
@@ -563,6 +570,11 @@ function renderQ() {
   $('#qno').textContent = `السؤال ${S.cur + 1} من ${S.items.length}`;
   $('#qlesson').textContent = LESSONS[q.l - 1];
   $('#qtext').textContent = q.q;
+  if (!S.motivationShown && S.cur >= Math.floor(S.items.length / 2)) {
+    S.motivationShown = true;
+    persist();
+    toast('💪 وصلت إلى منتصف الامتحان! أحسنت، حافظ على تركيزك وخد كل سؤال بهدوء. النصف الثاني فرصتك تكمل بنفس القوة!', 5600);
+  }
   $('#opts').innerHTML = it.ord.map((orig, p) =>
     `<button class="opt ${chosen === orig ? 'sel' : ''}" role="radio" aria-checked="${chosen === orig}" data-p="${p}">
        <span class="letter">${LET[p]}</span><span class="txt" dir="auto">${esc(q.o[orig])}</span></button>`).join('');
@@ -612,7 +624,9 @@ async function finish(auto) {
   const total = S.items.length, pct = Math.round(score / total * 10000) / 100;
   R = { name: S.name, code: S.code, mode: S.mode, score, total, pct, skipped, wrong: total - score - skipped, spent, tabs: S.tabs, bd, answers };
   renderResult(); show('result'); fireworks(pct);
-  if (auto) toast('انتهى الوقت — تم تسليم الامتحان تلقائياً');
+  toast(auto
+    ? '🏁 وصلت إلى خط النهاية! بذلت مجهودك، وامتحانك اتسلّم تلقائيًا لانتهاء الوقت. افتخر بمحاولتك واستفد من النتيجة.'
+    : '🏁 أحسنت، وصلت إلى نهاية الامتحان! سواء كانت النتيجة كما تمنيت أم لا، كل محاولة بتقوّيك. راجع إجاباتك وواصل التقدم!', 6800);
   saveResult();
 }
 
