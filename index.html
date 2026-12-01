@@ -267,13 +267,26 @@ input{font-family:inherit}
           </div>
         </div>
         <div class="field"><label for="name">الاسم الكامل</label><input id="name" autocomplete="name" maxlength="60" placeholder="مثال: أحمد محمد علي"></div>
-        <div class="field"><label for="code">رقم الهاتف (إجباري)</label><input id="code" type="tel" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:right" required></div>
+        <div class="field"><label for="country">البلد</label><input id="country" type="text" maxlength="60" value="مصر" placeholder="اكتب اسم البلد" required></div>
+        <div class="field"><label for="governorate">المحافظة</label>
+          <select id="governorate" required>
+            <option value="">اختر المحافظة</option>
+            <option>القاهرة</option><option>الجيزة</option><option>الإسكندرية</option><option>القليوبية</option>
+            <option>البحيرة</option><option>مطروح</option><option>كفر الشيخ</option><option>الغربية</option>
+            <option>المنوفية</option><option>الدقهلية</option><option>دمياط</option><option>الشرقية</option>
+            <option>بورسعيد</option><option>الإسماعيلية</option><option>السويس</option><option>شمال سيناء</option>
+            <option>جنوب سيناء</option><option>بني سويف</option><option>الفيوم</option><option>المنيا</option>
+            <option>أسيوط</option><option>سوهاج</option><option>قنا</option><option>الأقصر</option>
+            <option>أسوان</option><option>البحر الأحمر</option><option>الوادي الجديد</option>
+            <option>محافظة أخرى / خارج مصر</option>
+          </select>
+        </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn gold" id="btnStart" style="flex:1">ابدأ الامتحان</button>
           <button class="btn ghost" id="btnBoard1">لوحة الشرف</button>
         </div>
         <ul class="rules">
-          <li>يجب إدخال الاسم الكامل ورقم هاتف صحيح قبل بدء الامتحان.</li>
+          <li>أدخل اسمك الكامل واختر البلد والمحافظة قبل بدء الامتحان.</li>
           <li>الأسئلة وترتيب الاختيارات يتغيّران عشوائياً في كل محاولة.</li>
           <li>يمكنك تغيير إجابتك والرجوع لأي سؤال قبل التسليم.</li>
           <li>عند انتهاء الوقت يُسلَّم الامتحان تلقائياً، ويُحفظ تقدّمك لو أغلقت الصفحة.</li>
@@ -521,19 +534,27 @@ function initStart() {
     $('#resumeInfo').textContent = `${saved.name} — متبقٍّ ${mmss((saved.endAt - Date.now()) / 1000)}`;
   } else if (saved) { localStorage.removeItem(STORE_KEY); }
   const last = localStorage.getItem('phx_last_user');
-  if (last) { try { const u = JSON.parse(last); $('#name').value = u.name || ''; $('#code').value = u.code || ''; } catch (e) {} }
+  if (last) { try {
+    const u = JSON.parse(last);
+    $('#name').value = u.name || '';
+    $('#country').value = u.country || 'مصر';
+    $('#governorate').value = u.governorate || '';
+  } catch (e) {} }
 }
 
 function startExam() {
-  const name = $('#name').value.trim(), code = $('#code').value.trim();
+  const name = $('#name').value.trim();
+  const country = $('#country').value.trim();
+  const governorate = $('#governorate').value;
   if (name.length < 2) { toast('اكتب اسمك الكامل (حرفان على الأقل)'); $('#name').focus(); return; }
-  if (!/^01[0-9]{9}$/.test(code)) { toast('رقم الهاتف مطلوب ويجب أن يتكون من 11 رقمًا ويبدأ بـ 01'); $('#code').focus(); return; }
+  if (!country) { toast('اكتب اسم البلد'); $('#country').focus(); return; }
+  if (!governorate) { toast('اختر المحافظة'); $('#governorate').focus(); return; }
   const mode = 'full', cfg = MODES.full;
-  try { localStorage.setItem('phx_last_user', JSON.stringify({ name, code })); } catch (e) {}
+  try { localStorage.setItem('phx_last_user', JSON.stringify({ name, country, governorate })); } catch (e) {}
   const idx = shuffle(Q.map((_, i) => i)).slice(0, cfg.count);
   const items = idx.map(qi => ({ qi, ord: shuffle([0, 1, 2, 3]) }));
   const now = Date.now();
-  S = { name, code, mode, items, ans: {}, flag: {}, cur: 0, motivationShown: false, startAt: now, dur: cfg.minutes * 60, endAt: now + cfg.minutes * 60000, tabs: 0, done: false };
+  S = { name, country, governorate, mode, items, ans: {}, flag: {}, cur: 0, motivationShown: false, startAt: now, dur: cfg.minutes * 60, endAt: now + cfg.minutes * 60000, tabs: 0, done: false };
   S.startMotivationShown = false;
   persist(); enterExam();
 }
@@ -622,7 +643,7 @@ async function finish(auto) {
     answers.push({ q: it.qi, a: ch === undefined ? null : ch, ok });
   });
   const total = S.items.length, pct = Math.round(score / total * 10000) / 100;
-  R = { name: S.name, code: S.code, mode: S.mode, score, total, pct, skipped, wrong: total - score - skipped, spent, tabs: S.tabs, bd, answers };
+  R = { name: S.name, country: S.country || '', governorate: S.governorate || '', mode: S.mode, score, total, pct, skipped, wrong: total - score - skipped, spent, tabs: S.tabs, bd, answers };
   renderResult(); show('result'); fireworks(pct);
   toast(auto
     ? '🏁 وصلت إلى خط النهاية! بذلت مجهودك، وامتحانك اتسلّم تلقائيًا لانتهاء الوقت. افتخر بمحاولتك واستفد من النتيجة.'
@@ -635,13 +656,18 @@ async function saveResult(savedRow = null) {
   const st = $('#saveStatus'), rb = $('#btnRetry');
   st.className = 'chip'; st.textContent = 'جارٍ حفظ نتيجتك...'; rb.style.display = 'none';
   // عند إعادة المحاولة نرسل نفس السجل المحفوظ، ولا نعيد تكوينه من حالة الامتحان.
-  const row = savedRow ? {
-    ...savedRow,
-    // قاعدة البيانات الحالية تشترط عمود رقم الهاتف بهذا الاسم العربي.
-    "رقم الهاتف": savedRow["رقم الهاتف"] || savedRow.student_code || ''
-  } : {
-    exam_slug: EXAM_SLUG, mode: R.mode, student_name: R.name, student_code: R.code,
-    "رقم الهاتف": R.code,
+  const row = savedRow ? (() => {
+    const { ["رقم الهاتف"]: oldPhoneField, ...cleanSavedRow } = savedRow;
+    return {
+    ...cleanSavedRow,
+    student_code: [savedRow.country || savedRow["البلد"], savedRow.governorate || savedRow["المحافظة"]].filter(Boolean).join(' - '),
+    "البلد": savedRow["البلد"] || savedRow.country || '',
+    "المحافظة": savedRow["المحافظة"] || savedRow.governorate || ''
+    };
+  })() : {
+    exam_slug: EXAM_SLUG, mode: R.mode, student_name: R.name,
+    student_code: [R.country, R.governorate].filter(Boolean).join(' - '),
+    "البلد": R.country, "المحافظة": R.governorate,
     score: R.score, total: R.total, percentage: R.pct,
     duration_seconds: S.dur, time_spent_seconds: R.spent, tab_switches: R.tabs,
     answers: R.answers, lesson_breakdown: R.bd, user_agent: navigator.userAgent.slice(0, 200)
