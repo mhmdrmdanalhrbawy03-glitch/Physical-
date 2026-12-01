@@ -268,10 +268,6 @@ input{font-family:inherit}
         </div>
         <div class="field"><label for="name">الاسم الكامل</label><input id="name" autocomplete="name" maxlength="60" placeholder="مثال: أحمد محمد علي"></div>
         <div class="field"><label for="code">كود الطالب أو رقم الموبايل</label><input id="code" inputmode="text" maxlength="30" placeholder="يُستخدم لتمييزك في لوحة الشرف" dir="ltr" style="text-align:right"></div>
-        <div class="modes">
-          <label class="mode"><input type="radio" name="mode" value="full" checked><span><b>الامتحان الشامل</b><small id="mFull"></small></span></label>
-          <label class="mode"><input type="radio" name="mode" value="quick"><span><b>اختبار سريع</b><small id="mQuick"></small></span></label>
-        </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn gold" id="btnStart" style="flex:1">ابدأ الامتحان</button>
           <button class="btn ghost" id="btnBoard1">لوحة الشرف</button>
@@ -493,8 +489,7 @@ const Q = [
 Q.forEach(q => q.l = Number(q.l));
 
 const MODES = {
-  full:  { label: 'الامتحان الشامل', count: Q.length, minutes: 75 },
-  quick: { label: 'اختبار سريع',      count: 20,       minutes: 30 }
+  full:  { label: 'الامتحان الكامل', count: Q.length, minutes: 300 }
 };
 const LET = ['أ','ب','ج','د'];
 
@@ -517,8 +512,6 @@ const loadSaved = () => { try { const s = JSON.parse(localStorage.getItem(STORE_
 
 /* ---------------- Start screen ---------------- */
 function initStart() {
-  $('#mFull').textContent  = `${MODES.full.count} سؤالاً · ${MODES.full.minutes} دقيقة`;
-  $('#mQuick').textContent = `${MODES.quick.count} سؤالاً · ${MODES.quick.minutes} دقيقة`;
   $('#heroFacts').innerHTML = `<span class="chip">${Q.length} سؤال اختياري</span><span class="chip">8 دروس</span><span class="chip">${MODES.full.minutes} دقيقة</span><span class="chip">شرح تفصيلي</span>`;
   $('#lessonGrid').innerHTML = LESSONS.map((n, i) => `<div><b>الأسبوع ${i + 5}</b>${esc(n)}</div>`).join('');
   const saved = loadSaved();
@@ -534,7 +527,7 @@ function startExam() {
   const name = $('#name').value.trim(), code = $('#code').value.trim();
   if (name.length < 2) { toast('اكتب اسمك الكامل (حرفان على الأقل)'); $('#name').focus(); return; }
   if (code.length < 3) { toast('اكتب كود الطالب أو رقم الموبايل (3 أحرف على الأقل)'); $('#code').focus(); return; }
-  const mode = document.querySelector('input[name=mode]:checked').value, cfg = MODES[mode];
+  const mode = 'full', cfg = MODES.full;
   try { localStorage.setItem('phx_last_user', JSON.stringify({ name, code })); } catch (e) {}
   const idx = shuffle(Q.map((_, i) => i)).slice(0, cfg.count);
   const items = idx.map(qi => ({ qi, ord: shuffle([0, 1, 2, 3]) }));
