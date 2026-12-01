@@ -643,7 +643,8 @@ async function saveResult(savedRow = null) {
   };
   if (!sb) { failSave(row, 'تعذّر تهيئة اتصال Supabase. تأكد من تحميل مكتبة الاتصال.'); return; }
   try {
-    const { data, error } = await sb.from('exam_results').insert(row).select('exam_slug,student_code').maybeSingle();
+    // إرسال فقط دون طلب إرجاع الصف؛ هذا يمنع الحاجة إلى صلاحية SELECT للطلاب.
+    const { error } = await sb.from('exam_results').insert(row);
     if (error) throw error;
     st.className = 'chip ok'; st.textContent = 'تم حفظ نتيجتك في قاعدة البيانات ✓';
     try { localStorage.removeItem(PENDING_KEY); } catch (e) {}
