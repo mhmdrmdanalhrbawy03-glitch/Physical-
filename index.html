@@ -631,24 +631,26 @@ async function finish(auto) {
 }
 
 /* ---------------- Save to Supabase ---------------- */
-async function saveResult() {
+async function saveResult(savedRow = null) {
   const st = $('#saveStatus'), rb = $('#btnRetry');
   st.className = 'chip'; st.textContent = 'جارٍ حفظ نتيجتك...'; rb.style.display = 'none';
-  const row = {
+  // عند إعادة المحاولة نرسل نفس السجل المحفوظ، ولا نعيد تكوينه من حالة الامتحان.
+  const row = savedRow || {
     exam_slug: EXAM_SLUG, mode: R.mode, student_name: R.name, student_code: R.code,
     score: R.score, total: R.total, percentage: R.pct,
     duration_seconds: S.dur, time_spent_seconds: R.spent, tab_switches: R.tabs,
     answers: R.answers, lesson_breakdown: R.bd, user_agent: navigator.userAgent.slice(0, 200)
   };
-  if (!sb) { failSave(row, 'تعذّر الاتصال بقاعدة البيانات'); return; }
+  if (!sb) { failSave(row, 'تعذّر تهيئة اتصال Supabase. تأكد من تحميل مكتبة الاتصال.'); return; }
   try {
-    const { error } = await sb.from('exam_results').insert(row);
+    const { data, error } = await sb.from('exam_results').insert(row).select('exam_slug,student_code').maybeSingle();
     if (error) throw error;
-    st.className = 'chip ok'; st.textContent = 'تم حفظ نتيجتك في لوحة الشرف ✓';
+    st.className = 'chip ok'; st.textContent = 'تم حفظ نتيجتك في قاعدة البيانات ✓';
     try { localStorage.removeItem(PENDING_KEY); } catch (e) {}
   } catch (e) {
-    console.error(e);
-    failSave(row, /الحد الأقصى|10/.test(e.message || '') ? 'تجاوزت الحد الأقصى للمحاولات اليومية' : 'لم يتم حفظ النتيجة — تحقق من الاتصال');
+    console.error('Supabase insert failed:', e);
+    const detail = [e.code, e.message, e.details, e.hint].filter(Boolean).join(' | ');
+    failSave(row, 'فشل حفظ النتيجة: ' + (detail || 'خطأ غير معروف') );
   }
 }
 function failSave(row, msg) {
@@ -757,7 +759,7 @@ $('#btnPal').onclick = () => $('#side').classList.toggle('open');
 $('#btnResume').onclick = () => { S = loadSaved(); if (S) enterExam(); };
 $('#btnDiscard').onclick = () => { localStorage.removeItem(STORE_KEY); $('#resumeBox').classList.remove('show'); };
 $('#btnAgain').onclick = () => { S = null; R = null; initStart(); show('start'); };
-$('#btnRetry').onclick = () => { try { const row = JSON.parse(localStorage.getItem(PENDING_KEY)); if (row) { R && saveResult(); } } catch (e) {} };
+$('#btnRetry').onclick = () => { try { const row = JSON.parse(localStorage.getItem(PENDING_KEY)); if (row) saveResult(row); else toast('لا توجد نتيجة محفوظة لإعادة إرسالها.'); } catch (e) { console.error(e); toast('تعذّرت قراءة النتيجة المحفوظة.'); } };
 $('#btnPrint').onclick = () => { reviewFilter = 'all'; renderReview(); window.print(); };
 $$('#tabs button').forEach(b => b.onclick = () => { reviewFilter = b.dataset.f; $$('#tabs button').forEach(x => x.classList.toggle('on', x === b)); renderReview(); });
 $$('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); }));
