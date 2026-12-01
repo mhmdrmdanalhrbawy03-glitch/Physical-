@@ -635,8 +635,13 @@ async function saveResult(savedRow = null) {
   const st = $('#saveStatus'), rb = $('#btnRetry');
   st.className = 'chip'; st.textContent = 'جارٍ حفظ نتيجتك...'; rb.style.display = 'none';
   // عند إعادة المحاولة نرسل نفس السجل المحفوظ، ولا نعيد تكوينه من حالة الامتحان.
-  const row = savedRow || {
+  const row = savedRow ? {
+    ...savedRow,
+    // قاعدة البيانات الحالية تشترط عمود رقم الهاتف بهذا الاسم العربي.
+    "رقم الهاتف": savedRow["رقم الهاتف"] || savedRow.student_code || ''
+  } : {
     exam_slug: EXAM_SLUG, mode: R.mode, student_name: R.name, student_code: R.code,
+    "رقم الهاتف": R.code,
     score: R.score, total: R.total, percentage: R.pct,
     duration_seconds: S.dur, time_spent_seconds: R.spent, tab_switches: R.tabs,
     answers: R.answers, lesson_breakdown: R.bd, user_agent: navigator.userAgent.slice(0, 200)
