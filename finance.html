@@ -92,7 +92,7 @@ button.opt:hover{transform:translateX(-4px);border-color:var(--gold)}
 <div class="eb">✦ اختبار المحترفين ✦</div>
 <h1>الامتحان الملكي الشامل</h1>
 <div class="mu">الثقافة المالية – الصف الثاني الثانوي (بكالوريا) – الأسابيع 1 إلى 6</div>
-<div class="sp">برعاية وتطوير: محمد رمضان الحرباوي</div>
+<div class="sp">برعاية: محمد رمضان الحرباوي</div>
 <div class="info"><span>⏱ 170 دقيقة</span><span>📝 40 سؤال</span><span>🏆 100 درجة</span><span>🧠 مستوى متقدم</span></div>
 <input type="text" id="nm" placeholder="اكتب اسمك لبدء الامتحان">
 <div class="mu" style="font-size:14px">36 سؤال اختيار/صح وخطأ (2.5 درجة للسؤال) + 4 أسئلة مقالية (2.5 درجة لكل سؤال، تقيّم نفسك بالإجابة النموذجية). الوقت يبدأ فور الضغط على «ابدأ».</div>
@@ -108,11 +108,7 @@ button.opt:hover{transform:translateX(-4px);border-color:var(--gold)}
 
 <div id="s2" class="hide"></div>
 
-<div class="ft">
-      <div style="font-weight:900;color:var(--gold);font-size:15px">المنصة برعاية وتطوير محمد رمضان الحرباوي</div>
-      <div style="margin-top:5px">تواصل معنا: <a href="tel:01500492203" style="color:var(--gold);text-decoration:none;direction:ltr;display:inline-block">01500492203</a></div>
-      <div style="margin-top:5px"><a href="https://wa.me/201500492203" target="_blank" rel="noopener" style="color:var(--mu)">راسلنا عبر واتساب</a></div>
-    </div>
+<div class="ft">تم إعداده برعاية محمد رمضان الحرباوي</div>
 </div>
 
 <script>
@@ -187,7 +183,7 @@ function finish(auto){if(done)return;done=true;clearInterval(iv);
  Q.forEach(function(q,i){if(q[1]!='e'){mc++;WT[q[0]]=(WT[q[0]]||0)+1;if(A[i]===q[4]){sc++;W[q[0]]=(W[q[0]]||0)+1}}});var wb='';for(var k=1;k<=6;k++){wb+='<span>الأسبوع '+k+': '+(W[k]||0)+'/'+(WT[k]||0)+'</span>'}
  var pts=PT=sc*2.5,used=Math.round((10200-Math.max(left,0))/60);
  var g=pts>=90?'ممتاز 🏆':pts>=75?'جيد جدًا 🌟':pts>=60?'جيد 👍':pts>=50?'مقبول':'يحتاج مذاكرة أكتر 📚';
- h+='<div class="card c"><div class="crown">🏅</div><div class="mu">'+name+(auto?' • انتهى الوقت':'')+'</div><div class="big"><span id="tot">'+pts+'</span> / 100</div><div>الأسئلة الموضوعية: '+sc+' من '+mc+' • التقدير: <b>'+g+'</b></div><div class="mu">الزمن المستغرق: '+used+' دقيقة • الأسئلة المقالية (10 درجات) تقيّم نفسك فيها من الإجابات النموذجية</div><div class="sp">برعاية وتطوير: محمد رمضان الحرباوي</div><div class="info">'+wb+'</div><div class="sc"><button onclick="document.getElementById(\'eq\').scrollIntoView({behavior:\'smooth\'})">إجابات المقالي ↓</button><button class="g" onclick="document.getElementById(\'s2\').classList.toggle(\'wo\')">الأخطاء فقط</button></div></div>';
+ h+='<div class="card c"><div class="crown">🏅</div><div class="mu">'+name+(auto?' • انتهى الوقت':'')+'</div><div class="big"><span id="tot">'+pts+'</span> / 100</div><div>الأسئلة الموضوعية: '+sc+' من '+mc+' • التقدير: <b>'+g+'</b></div><div class="mu">الزمن المستغرق: '+used+' دقيقة • الأسئلة المقالية (10 درجات) تقيّم نفسك فيها من الإجابات النموذجية</div><div class="sp">برعاية: محمد رمضان الحرباوي</div><div class="info">'+wb+'</div><div class="sc"><button onclick="document.getElementById(\'eq\').scrollIntoView({behavior:\'smooth\'})">إجابات المقالي ↓</button><button class="g" onclick="document.getElementById(\'s2\').classList.toggle(\'wo\')">الأخطاء فقط</button></div></div>';
  Q.forEach(function(q,i){h+='<div class="card'+(q[1]!='e'&&A[i]===q[4]?' okc':'')+'"'+(i==36?' id="eq"':'')+'><div class="tag">الأسبوع '+q[0]+'</div><div class="q">'+(i+1)+'. '+q[2]+'</div>';
   if(q[1]=='e'){h+='<div class="ex"><b>إجابتك:</b> '+(A[i]?String(A[i]).replace(/</g,'&lt;'):'—')+'</div><div class="ex" style="border-color:var(--ok)"><b>الإجابة النموذجية:</b> '+q[5]+'</div><div class="mu c">قيّم إجابتك بنفسك:</div><div class="sc"><button class="g" onclick="es('+i+',2.5)">✔ كاملة</button><button class="g" onclick="es('+i+',1.25)">◐ جزئية</button><button class="g" onclick="es('+i+',0)">✘ ناقصة</button></div><div class="mu c" id="es'+i+'"></div>'}
   else{q[3].forEach(function(o,j){var c=j==q[4]?'ok':(A[i]===j?'no':'');h+='<div class="opt '+c+'">'+(j==q[4]?'✔ ':A[i]===j?'✘ ':'')+o+'</div>'});
