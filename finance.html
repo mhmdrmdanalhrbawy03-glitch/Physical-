@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>امتحان الثقافة المالية – الملكي</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a1230;--bg2:#101c4a;--card:rgba(255,255,255,.07);--bd:rgba(255,215,120,.28);--tx:#f4f6ff;--mu:#aab4de;--gold:#f5c451;--gold2:#ffe9a8;--ok:#2ecc8f;--no:#ff5c6c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f4f1e8;--bg2:#e6e0cc;--card:rgba(255,255,255,.85);--bd:rgba(150,110,20,.35);--tx:#1a2150;--mu:#55608f;--gold:#b8860b;--gold2:#7a5a00}}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100%;background:radial-gradient(1200px 600px at 80% -10%,var(--bg2),var(--bg));background-color:var(--bg);color:var(--tx);font-family:'Cairo',Tahoma,Arial,sans-serif;line-height:1.8}
+.w{max-width:900px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:20px;backdrop-filter:blur(8px);margin-bottom:14px}
+h1{font-size:clamp(26px,6vw,44px);margin:6px 0;background:linear-gradient(90deg,var(--gold),var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:900}
+.crown{font-size:56px;text-align:center}
+.c{text-align:center}.mu{color:var(--mu)}
+.sp{display:inline-block;border:1px solid var(--gold);color:var(--gold);padding:4px 16px;border-radius:99px;font-weight:700;margin:6px 0}
+input[type=text]{width:100%;padding:12px 16px;border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;margin:10px 0}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;padding:12px 22px;font-weight:700;color:#1a1400;background:linear-gradient(135deg,var(--gold),var(--gold2))}
+button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button:disabled{opacity:.4}
+.info{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+.info span{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:4px 14px;font-size:14px}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);border:1px solid var(--bd);border-radius:16px;padding:8px 16px;margin-bottom:12px}
+#tm{font-size:24px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;direction:ltr}
+#tm.low{color:var(--no);animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.4}}
+.bar{height:8px;background:var(--card);border-radius:9px;overflow:hidden;margin-bottom:12px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--ok));transition:width .3s}
+.nav{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:6px}
+.nav b{display:flex;align-items:center;justify-content:center;height:38px;border-radius:10px;border:1px solid var(--bd);cursor:pointer;font-size:14px}
+.nav b.fl{border-color:var(--no);border-width:2px}
+.wo .okc{display:none}
+.sc{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.nav b.d{background:var(--gold);color:#1a1400}.nav b.cur{outline:2px solid var(--tx)}
+.nav b.ok{background:var(--ok);color:#00241a}.nav b.no{background:var(--no);color:#2a0006}
+.q{font-size:19px;font-weight:700}
+.tag{font-size:13px;color:var(--gold);font-weight:700}
+.opt{display:block;width:100%;text-align:right;margin:8px 0;padding:12px 16px;border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-weight:400;cursor:pointer}
+.opt.s{border-color:var(--gold);background:rgba(245,196,81,.18);font-weight:700}
+.opt.ok{border-color:var(--ok);background:rgba(46,204,143,.2)}.opt.no{border-color:var(--no);background:rgba(255,92,108,.2)}
+textarea{width:100%;min-height:110px;padding:12px;border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit}
+.row{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+.ex{margin-top:8px;padding:10px 14px;border-radius:12px;background:var(--card);border-right:4px solid var(--gold);font-size:15px}
+.big{font-size:64px;font-weight:900;color:var(--gold);line-height:1.1}
+.ft{text-align:center;color:var(--mu);font-size:13px;margin:20px 0}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="w">
+
+<div id="s0" class="card c">
+<div class="crown">👑</div>
+<h1>الامتحان الملكي الشامل</h1>
+<div class="mu">الثقافة المالية – الصف الثاني الثانوي (بكالوريا) – الأسابيع 1 إلى 6</div>
+<div class="sp">برعاية: محمد رمضان الحرباوي</div>
+<div class="info"><span>⏱ 170 دقيقة</span><span>📝 40 سؤال</span><span>🏆 100 درجة</span><span>🧠 مستوى متقدم</span></div>
+<input type="text" id="nm" placeholder="اكتب اسمك لبدء الامتحان">
+<div class="mu" style="font-size:14px">36 سؤال اختيار/صح وخطأ (2.5 درجة للسؤال) + 4 أسئلة مقالية (2.5 درجة لكل سؤال، تقيّم نفسك بالإجابة النموذجية). الوقت يبدأ فور الضغط على «ابدأ».</div>
+<p><button id="go">ابدأ الامتحان 🚀</button></p>
+</div>
+
+<div id="s1" class="hide">
+<div class="top"><div><div class="tag" id="wk"></div><div style="font-size:13px" class="mu" id="pg"></div></div><div id="tm">170:00</div><button class="g" id="fin">تسليم</button></div>
+<div class="bar"><i id="pb"></i></div>
+<div class="card" id="qc"></div>
+<div class="card"><div class="nav" id="nv"></div></div>
+</div>
+
+<div id="s2" class="hide"></div>
+
+<div class="ft">تم إعداده برعاية محمد رمضان الحرباوي</div>
+</div>
+
+<script>
+var T='صح',F='خطأ';
+// [week, type(m/t/e), question, options, answerIndex, explanation]
+var Q=[
+[1,'m','ما العيب الجوهري في نظام المقايضة الذي دفع المجتمعات لاستخدام النقود؟',['صعوبة تخزين النقود','الحاجة إلى التوافق المزدوج للرغبات بين الطرفين','ارتفاع تكلفة طباعة السلع','منع الدولة للتبادل'],1,'المقايضة تتطلب أن يمتلك كل طرف ما يريده الآخر.'],
+[1,'m','عند تسعير كتاب بـ 80 جنيهًا وقلم بـ 5 جنيهات، تؤدي النقود وظيفة:',['مخزن للقيمة','وسيط للتبادل فقط','وحدة للحساب','أداة للادخار'],2,'النقود تُستخدم للتعبير عن أسعار السلع، أي وحدة حساب.'],
+[1,'t','«النقود تصلح لحفظ القيمة نسبيًا بخلاف السلع سريعة التلف مثل الطعام».',[T,F],0,'صحيح؛ النقود مخزن للقيمة نسبيًا.'],
+[1,'m','ادخرت مبلغًا ثابتًا بينما ارتفعت الأسعار ارتفاعًا مستمرًا، فماذا يحدث؟',['تزيد قوتها الشرائية','تنخفض قوتها الشرائية','لا يتغير شيء','تتحول إلى أصول مشفرة'],1,'التضخم يقلل القوة الشرائية للمدخرات.'],
+[1,'m','أي مما يلي يُعد نقودًا قانونية إلزامية في مصر؟',['الأصول المشفرة','نقاط المتجر','النقود التي يصدرها البنك المركزي المصري','أسهم الشركات'],2,'البنك المركزي هو الجهة المصدرة للنقود الإلزامية، والأصول المشفرة ليست نقودًا قانونية.'],
+[1,'m','أي خدمة تيسّر وصول من لا يملكون حسابًا مصرفيًا إلى الخدمات المالية، وتدعم الشمول المالي؟',['الأسهم','محفظة الهاتف المحمول','الجمعية العامة','المقايضة'],1,'محافظ الهاتف المحمول تُسهّل الوصول للخدمات المالية.'],
+[2,'m','حصول شركة على أموال المستثمرين مباشرةً بإصدار أسهم يُسمى:',['تمويلًا مباشرًا','تمويلًا غير مباشر','استبعادًا ماليًا','تضخمًا'],0,'التمويل المباشر يتم دون وسيط مالي.'],
+[2,'t','«ينقل التمويل الأموال من الوحدات ذات العجز إلى الوحدات ذات الفائض».',[T,F],1,'العكس صحيح: من الوحدات ذات الفائض إلى ذات العجز.'],
+[2,'m','السهم هو:',['قرض على الشركة','وحدة ملكية في شركة','وثيقة تأمين','عملة مشفرة'],1,'السهم حصة ملكية في الشركة.'],
+[2,'m','من المهام الأساسية للبنك المركزي:',['بيع الأسهم للأفراد','ضبط كمية النقود المتداولة','تقديم قروض متناهية الصغر فقط','إدارة شركات التأمين'],1,'البنك المركزي يضبط كمية النقود المتداولة.'],
+[2,'m','شراء مصنع آلات جديدة لزيادة الإنتاج مستقبلًا يُعد:',['ادخارًا','استهلاكًا','استثمارًا','استبعادًا ماليًا'],2,'الاستثمار إنفاق على أصول لزيادة الإنتاج مستقبلًا.'],
+[2,'t','«مؤسسات التمويل متناهي الصغر تخدم الشركات الكبرى فقط».',[T,F],1,'هي تخدم المشروعات الصغيرة والفئات التي يصعب وصولها للتمويل.'],
+[3,'m','عند ارتفاع سعر سلعة مع ثبات العوامل الأخرى، فإن الكمية المطلوبة منها عادةً:',['ترتفع','تنخفض','لا تتغير','تتساوى مع العرض دائمًا'],1,'قانون الطلب: علاقة عكسية بين السعر والكمية المطلوبة.'],
+[3,'m','يتحقق توازن السوق عندما:',['يزيد العرض على الطلب','يزيد الطلب على العرض','تتساوى الكمية المطلوبة والمعروضة','يرتفع الرقم القياسي'],2,'عند سعر التوازن تتساوى الكميتان.'],
+[3,'m','يتحقق فائض في الميزان التجاري عندما:',['تزيد الواردات على الصادرات','تتساوى الواردات والصادرات','تزيد قيمة الصادرات على قيمة الواردات','ينخفض الناتج المحلي'],2,'فائض = صادرات أكبر من واردات.'],
+[3,'t','«عند فائض العرض يميل السعر إلى الارتفاع إذا ترك السوق ليتعدل».',[T,F],1,'عند فائض العرض يميل السعر إلى الانخفاض.'],
+[3,'m','أي مما يلي من أدوات السياسة المالية؟',['سعر الفائدة','الإنفاق العام والضرائب','طباعة النقود','تعويم العملة'],1,'الإنفاق العام والضرائب أدوات السياسة المالية.'],
+[4,'m','مقدار زكاة المال النقدي عند استيفاء الشروط:',['٪١٠','٪٥','٪٢٫٥','٪٢٠'],2,'٢٫٥٪ من المال النقدي.'],
+[4,'m','نصاب زكاة المال يعادل قيمة كم جرامًا من الذهب (وفق الدرس)؟',['٥٥ جرامًا','٨٥ جرامًا','١٠٠ جرام','٢٠٠ جرام'],1,'ورد بالدرس نصاب يساوي قيمة ٨٥ جرامًا من الذهب.'],
+[4,'t','«تجب زكاة الأموال النقدية حتى قبل بلوغ النصاب».',[T,F],1,'لا تجب قبل بلوغ النصاب وتحقق سائر الشروط.'],
+[4,'m','الزكاة في الزروع المسقية سقيًا طبيعيًا (وفقًا للدرس):',['٪٢٫٥','٪٥','٪٧٫٥','٪١٠'],3,'١٠٪ في الزروع المسقية سقيًا طبيعيًا.'],
+[4,'m','أي صيغ التمويل الإسلامي التالية تقوم على شراكة بين رب مال ومضارب بخبرته؟',['المرابحة','المضاربة','القرض بفائدة','التورق الربوي'],1,'المضاربة: مال من طرف وعمل من طرف.'],
+[4,'t','«الربا محرم في التمويل الإسلامي».',[T,F],0,'صحيح.'],
+[5,'m','عندما تقتصر مسؤولية المستثمر على قدر ما استثمره فقط، فهذه:',['مسؤولية غير محدودة','مسؤولية محدودة','ملكية عامة','منشأة فردية'],1,'هذا هو معنى المسؤولية المحدودة.'],
+[5,'m','الربح هو:',['إجمالي الإيرادات','ما يبقى من الإيراد بعد خصم التكاليف','مجموع الأصول','قيمة الأسهم'],1,'الربح = الإيرادات − التكاليف.'],
+[5,'m','تشمل «ESG» الاعتبارات الخاصة بـ:',['الأسعار والأجور والضرائب','البيئة والمجتمع والحوكمة','الادخار والاستثمار والتمويل','العرض والطلب والتوازن'],1,'البيئة والمجتمع والحوكمة.'],
+[5,'t','«أصحاب المصلحة في المنشأة هم المساهمون فقط».',[T,F],1,'يشمل أيضًا العاملين والعملاء والموردين والمجتمع المحلي.'],
+[6,'m','تدور دورة التدفق الدائري للدخل بين:',['البنوك والبورصة فقط','الأسر والمنشآت والحكومة','الدول فقط','المصدرين فقط'],1,'الأسر والمنشآت والحكومة.'],
+[6,'m','مصنع باع إنتاجه بـ 250 جنيهًا واشترى خامات بـ 90 جنيهًا. القيمة المضافة =',['90','160','250','340'],1,'القيمة المضافة = 250 − 90 = 160 جنيهًا.'],
+[6,'m','شركة أجنبية تنشئ مصنعًا وتديره في دولة أخرى. هذا مثال على:',['الاستثمار الأجنبي المباشر','التعهيد','الاستبعاد المالي','التمويل متناهي الصغر'],0,'هذا هو الاستثمار الأجنبي المباشر.'],
+[6,'t','«الأثر المضاعف يعني أن زيادة أولية في الإنفاق قد تولد زيادات متتابعة في الدخل والإنفاق».',[T,F],0,'صحيح.'],
+[2,'m','شركة تحتاج تمويلًا فاقترضت من بنك أودع فيه الأفراد مدخراتهم. هذا مثال على:',['تمويل مباشر','تمويل غير مباشر عبر وسيط مالي','استثمار أجنبي مباشر','مقايضة'],1,'البنك وسيط مالي ينقل الأموال من أصحاب الفائض إلى الشركة.'],
+[3,'m','إذا زادت الكمية المطلوبة عند كل سعر مع ثبات العرض، فإن سعر التوازن عادةً:',['ينخفض','يرتفع','لا يتغير','يصبح صفرًا'],1,'زيادة الطلب مع ثبات العرض تدفع السعر للارتفاع.'],
+[4,'m','شخص مبلغه النقدي بلغ النصاب لكنه كله لازم لحاجاته الأساسية. الأقرب أن:',['الزكاة تجب كاملة','لا تجب لأن من شروط الوجوب أن يزيد المال عن الحاجات الأساسية','تجب ١٠٪','تتحول إلى صدقة إجبارية'],1,'من شروط الوجوب أن يكون المال زائدًا على الحاجات الأساسية.'],
+[5,'t','«في الشركات المساهمة الكبيرة قد تنفصل الملكية عن الإدارة».',[T,F],0,'صحيح؛ المساهمون يملكون والإدارة تُدار بمديرين.'],
+[6,'m','في التدفق الدائري، ضرائب الشركات تمثل تدفقًا:',['من الحكومة إلى الأسر','من المنشآت إلى الحكومة من أرباحها','من الأسر إلى المنشآت','من الخارج إلى الأسر'],1,'تؤدي المنشآت ضرائب الشركات إلى الحكومة من أرباحها.'],
+[1,'e','عرّف التضخم، ثم اشرح أثره على القوة الشرائية للنقود.',,,'التضخم ارتفاع مستمر في المستوى العام لأسعار السلع والخدمات، مما يقلل القوة الشرائية للنقود فيشتري الجنيه كمية أقل من السلع.'],
+[4,'e','وضّح الفرق بين الزكاة والصدقة، واذكر أثر الزكاة الاقتصادي.',,,'الزكاة فريضة واجبة بشروط ومصارف محددة، أما الصدقة فعطاء تطوعي غير ملزم. تساعد الزكاة على تحريك الأموال وزيادة استهلاك المستفيدين وتنشيط النشاط الاقتصادي وتقليل الفوارق الاجتماعية.'],
+[6,'e','ما المقصود بسلسلة التوريد؟ وما مراحلها؟',,,'هي سلسلة العمليات التي تنتقل فيها السلعة من توفير المواد الخام، مرورًا بالإنتاج والنقل والبيع، حتى تصل إلى المستهلك.'],
+[6,'e','اذكر فائدتين للاستثمار الأجنبي المباشر للدولة المضيفة.',,,'يوفر فرص عمل في الدولة المضيفة، وقد يسهم في نقل التكنولوجيا والخبرات إليها، وينشّط الاقتصاد.']
+];
+var PT=0,ES={},W={},WT={},FL={},A=[],cur=0,left=10200,iv,done=false,name='';
+var $=function(i){return document.getElementById(i)};
+function show(i){['s0','s1','s2'].forEach(function(s){$(s).classList.toggle('hide',s!=i)});window.scrollTo(0,0)}
+$('go').onclick=function(){name=$('nm').value.trim();if(!name){$('nm').focus();return}
+ show('s1');render();iv=setInterval(tick,1000)};
+function tick(){left--;var m=Math.floor(left/60),s=left%60;$('tm').textContent=m+':'+(s<10?'0':'')+s;
+ $('tm').className=left<600?'low':'';if(left<=0){finish(true)}}
+function render(){var q=Q[cur];
+ $('wk').textContent='الأسبوع '+q[0]+(q[1]=='e'?' • مقالي':q[1]=='t'?' • صح أم خطأ':' • اختيار من متعدد');
+ $('pg').textContent='سؤال '+(cur+1)+' من '+Q.length;
+ var h='<div class="q">'+(cur+1)+'. '+q[2]+'</div>';
+ if(q[1]=='e'){h+='<textarea id="ta" placeholder="اكتب إجابتك هنا..." oninput="A[cur]=this.value">'+(A[cur]||'')+'</textarea>'}
+ else q[3].forEach(function(o,i){h+='<button class="opt'+(A[cur]===i?' s':'')+'" onclick="pick('+i+')">'+o+'</button>'});
+ h+='<div class="row"><button class="g" onclick="FL[cur]=!FL[cur];render()">'+(FL[cur]?'🚩 إلغاء التعليم':'🏳 علّم للمراجعة')+'</button><button class="g" onclick="go(-1)" '+(cur?'':'disabled')+'>السابق</button><button onclick="go(1)" '+(cur<Q.length-1?'':'disabled')+'>التالي</button></div>';
+ $('qc').innerHTML=h;nav()}
+function pick(i){A[cur]=i;render()}
+function go(d){cur+=d;render()}
+function ans(i){return Q[i][1]=='e'?!!(A[i]&&String(A[i]).trim()):A[i]!==undefined}
+function nav(){var h='',n=0;Q.forEach(function(q,i){var d=ans(i);if(d)n++;h+='<b class="'+(FL[i]?'fl ':'')+(d?'d ':'')+(i==cur?'cur':'')+'" onclick="cur='+i+';render()">'+(i+1)+'</b>'});
+ $('nv').innerHTML=h;$('pb').style.width=(n/Q.length*100)+'%'}
+$('fin').onclick=function(){var n=0;Q.forEach(function(q,i){if(!ans(i))n++});
+ var fl=0;for(var z in FL)if(FL[z])fl++;var m=document.createElement('div');m.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:20px';m.innerHTML='<div class="card c" style="max-width:380px;margin:0"><div class="crown">📤</div><div class="q">'+(n?'باقي '+n+' سؤال بدون إجابة':'كل الأسئلة متجاوب عليها ✔')+'</div>'+(fl?'<div class="mu">و '+fl+' سؤال معلّم للمراجعة 🚩</div>':'')+'<div class="mu">متأكد إنك عايز تسلّم الامتحان؟</div><p><button id="y">تسليم الآن</button> <button class="g" id="c">رجوع للامتحان</button></p></div>';document.body.appendChild(m);$('y').onclick=function(){m.remove();finish(false)};$('c').onclick=function(){m.remove()}};
+function finish(auto){if(done)return;done=true;clearInterval(iv);
+ var sc=0,mc=0,h='';
+ Q.forEach(function(q,i){if(q[1]!='e'){mc++;WT[q[0]]=(WT[q[0]]||0)+1;if(A[i]===q[4]){sc++;W[q[0]]=(W[q[0]]||0)+1}}});var wb='';for(var k=1;k<=6;k++){wb+='<span>الأسبوع '+k+': '+(W[k]||0)+'/'+(WT[k]||0)+'</span>'}
+ var pts=PT=sc*2.5,used=Math.round((10200-Math.max(left,0))/60);
+ var g=pts>=90?'ممتاز 🏆':pts>=75?'جيد جدًا 🌟':pts>=60?'جيد 👍':pts>=50?'مقبول':'يحتاج مذاكرة أكتر 📚';
+ h+='<div class="card c"><div class="crown">🏅</div><div class="mu">'+name+(auto?' • انتهى الوقت':'')+'</div><div class="big"><span id="tot">'+pts+'</span> / 100</div><div>الأسئلة الموضوعية: '+sc+' من '+mc+' • التقدير: <b>'+g+'</b></div><div class="mu">الزمن المستغرق: '+used+' دقيقة • الأسئلة المقالية (10 درجات) تقيّم نفسك فيها من الإجابات النموذجية</div><div class="sp">برعاية: محمد رمضان الحرباوي</div><div class="info">'+wb+'</div><div class="sc"><button onclick="document.getElementById(\'eq\').scrollIntoView({behavior:\'smooth\'})">إجابات المقالي ↓</button><button class="g" onclick="document.getElementById(\'s2\').classList.toggle(\'wo\')">الأخطاء فقط</button></div></div>';
+ Q.forEach(function(q,i){h+='<div class="card'+(q[1]!='e'&&A[i]===q[4]?' okc':'')+'"'+(i==36?' id="eq"':'')+'><div class="tag">الأسبوع '+q[0]+'</div><div class="q">'+(i+1)+'. '+q[2]+'</div>';
+  if(q[1]=='e'){h+='<div class="ex"><b>إجابتك:</b> '+(A[i]?String(A[i]).replace(/</g,'&lt;'):'—')+'</div><div class="ex" style="border-color:var(--ok)"><b>الإجابة النموذجية:</b> '+q[5]+'</div><div class="mu c">قيّم إجابتك بنفسك:</div><div class="sc"><button class="g" onclick="es('+i+',2.5)">✔ كاملة</button><button class="g" onclick="es('+i+',1.25)">◐ جزئية</button><button class="g" onclick="es('+i+',0)">✘ ناقصة</button></div><div class="mu c" id="es'+i+'"></div>'}
+  else{q[3].forEach(function(o,j){var c=j==q[4]?'ok':(A[i]===j?'no':'');h+='<div class="opt '+c+'">'+(j==q[4]?'✔ ':A[i]===j?'✘ ':'')+o+'</div>'});
+   h+='<div class="ex">'+(A[i]===undefined?'لم تجب. ':'')+q[5]+'</div>'}
+  h+='</div>'});
+ h+='<p class="c"><button onclick="location.reload()">إعادة الامتحان 🔄</button></p>';
+ $('s2').innerHTML=h;show('s2')}
+function es(i,v){ES[i]=v;var t=PT;for(var k in ES)t+=ES[k];$('tot').textContent=t;$('es'+i).textContent='تم احتساب '+v+' درجة'}
+window.onbeforeunload=function(){return done||!iv?null:'الامتحان شغال'};
+</script>
+</body>
+</html>

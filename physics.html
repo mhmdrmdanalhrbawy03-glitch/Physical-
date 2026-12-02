@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>امتحان الفيزياء — الأسابيع 5 إلى 12 | الصف الثاني الثانوي</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;600;700&display=swap" rel="stylesheet">
+<!-- في الإنتاج يُفضَّل تثبيت رقم إصدار محدد بدلاً من @2 -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+:root{
+  --ink:#070b17; --lapis:#0e1830; --lapis2:#15234a;
+  --gold:#d8b76a; --gold-hi:#f3e2ad; --gold-lo:#9c7a2e;
+  --ivory:#f4efe2; --mute:#a3a8b8; --line:rgba(216,183,106,.22);
+  --ok:#3dcf9a; --bad:#e8707a; --warn:#f0b04c;
+  --glass:rgba(255,255,255,.045);
+  --display:'Reem Kufi','IBM Plex Sans Arabic',serif;
+  --body:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{font-family:var(--body);background:var(--ink);color:var(--ivory);min-height:100vh;line-height:1.75;overflow-x:hidden;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body::before{content:"";position:fixed;inset:0;z-index:-2;
+  background:
+   radial-gradient(900px 600px at 88% -8%,rgba(216,183,106,.17),transparent 62%),
+   radial-gradient(800px 600px at -8% 105%,rgba(60,100,220,.16),transparent 60%),
+   linear-gradient(180deg,#060913,#0b1329 70%,#070b17)}
+#fx{position:fixed;inset:0;z-index:-1;pointer-events:none}
+button{font-family:inherit;cursor:pointer;color:inherit}
+input{font-family:inherit}
+:focus-visible{outline:2px solid var(--gold-hi);outline-offset:3px}
+
+.screen{display:none;min-height:100vh}
+.screen.active{display:block}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 20px 60px}
+
+/* ---------- Buttons / chips ---------- */
+.btn{border:0;border-radius:14px;padding:14px 26px;font-weight:700;font-size:1.02rem;transition:transform .15s,box-shadow .2s,opacity .2s;display:inline-flex;align-items:center;gap:10px;justify-content:center}
+.btn:active{transform:scale(.97)}
+.btn.gold{color:#241a05;background:linear-gradient(135deg,var(--gold-hi),var(--gold) 55%,var(--gold-lo));box-shadow:0 10px 30px -10px rgba(216,183,106,.65), inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.gold:hover{box-shadow:0 14px 38px -10px rgba(216,183,106,.9), inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.ghost{background:var(--glass);border:1px solid var(--line);color:var(--ivory)}
+.btn.ghost:hover{border-color:var(--gold);background:rgba(216,183,106,.08)}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:99px;font-size:.88rem;background:var(--glass);border:1px solid var(--line);color:var(--gold-hi)}
+.chip.ok{color:var(--ok);border-color:rgba(61,207,154,.4)}
+.chip.bad{color:var(--bad);border-color:rgba(232,112,122,.4)}
+
+/* ---------- Glass card ---------- */
+.card{position:relative;background:linear-gradient(160deg,rgba(255,255,255,.065),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:24px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 30px 60px -30px rgba(0,0,0,.7)}
+.card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+
+/* ---------- START ---------- */
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;padding-top:20px}
+.hero h1{font-family:var(--display);font-weight:700;font-size:clamp(2.2rem,5.2vw,3.9rem);line-height:1.2;
+  background:linear-gradient(180deg,var(--gold-hi),var(--gold) 60%,var(--gold-lo));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{margin:18px 0 22px;color:var(--mute);font-size:1.08rem;max-width:34em}
+.facts{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:26px}
+.atom{width:100%;max-width:380px;margin:0 auto;display:block;filter:drop-shadow(0 0 40px rgba(216,183,106,.25))}
+.atom .orb{transform-origin:200px 200px;animation:spin 18s linear infinite}
+.atom .orb.b{animation-duration:26s;animation-direction:reverse}
+.atom .orb.c{animation-duration:34s}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.panel{padding:28px}
+.panel h2{font-family:var(--display);font-size:1.5rem;color:var(--gold-hi);margin-bottom:16px}
+.field{margin-bottom:16px}
+.field label{display:block;font-size:.92rem;color:var(--mute);margin-bottom:6px}
+.field input{width:100%;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:rgba(5,8,18,.6);color:var(--ivory);font-size:1.02rem;transition:border .2s,box-shadow .2s}
+.field input:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 4px rgba(216,183,106,.14)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 20px}
+.mode input{position:absolute;opacity:0;pointer-events:none}
+.mode span{display:block;padding:14px;border-radius:16px;border:1px solid var(--line);background:rgba(5,8,18,.5);transition:.2s;cursor:pointer;height:100%}
+.mode b{display:block;font-family:var(--display);font-size:1.08rem;color:var(--ivory)}
+.mode small{color:var(--mute)}
+.mode input:checked+span{border-color:var(--gold);background:linear-gradient(160deg,rgba(216,183,106,.18),rgba(216,183,106,.04));box-shadow:0 0 0 3px rgba(216,183,106,.12)}
+.mode input:focus-visible+span{outline:2px solid var(--gold-hi);outline-offset:3px}
+.rules{list-style:none;margin:18px 0 0;display:grid;gap:8px;color:var(--mute);font-size:.93rem}
+.rules li{padding-inline-start:22px;position:relative}
+.rules li::before{content:"";position:absolute;inset-inline-start:0;top:.7em;width:8px;height:8px;border-radius:50%;background:var(--gold)}
+.resume{display:none;margin-bottom:18px;padding:16px;border-radius:16px;border:1px dashed var(--gold);background:rgba(216,183,106,.07)}
+.resume.show{display:block}
+.resume .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.lessons{margin-top:34px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.lessons div{padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--glass);font-size:.92rem}
+.lessons b{display:block;color:var(--gold);font-size:.82rem;font-weight:600}
+
+/* ---------- EXAM ---------- */
+.topbar{position:sticky;top:0;z-index:20;background:rgba(7,11,23,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.topin{max-width:1120px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.who{min-width:0}
+.who b{display:block;font-family:var(--display);color:var(--gold-hi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:36vw}
+.who small{color:var(--mute)}
+.clock{display:flex;align-items:center;gap:12px}
+.ring{position:relative;width:64px;height:64px}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .bg{stroke:rgba(255,255,255,.1)}
+.ring .fg{stroke:var(--gold);stroke-linecap:round;transition:stroke-dashoffset .4s linear,stroke .3s}
+.ring .t{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-size:.98rem;font-variant-numeric:tabular-nums;direction:ltr}
+.clock.warn .fg{stroke:var(--warn)} .clock.warn .t{color:var(--warn)}
+.clock.danger .fg{stroke:var(--bad)} .clock.danger .t{color:var(--bad);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.45}}
+.btn.sm{padding:9px 16px;font-size:.92rem;border-radius:12px}
+
+.exam{display:grid;grid-template-columns:1fr 300px;gap:22px;align-items:start;max-width:1120px;margin:0 auto;padding:22px 20px 110px}
+.qcard{padding:28px 28px 22px;min-height:420px}
+.qmeta{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.qno{font-family:var(--display);font-size:1.1rem;color:var(--gold-hi)}
+.qtext{font-size:1.28rem;line-height:1.95;margin-bottom:22px;font-weight:500}
+.opts{display:grid;gap:12px}
+.opt{display:flex;align-items:center;gap:14px;text-align:start;width:100%;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:rgba(5,8,18,.5);font-size:1.08rem;transition:border .18s,background .18s,transform .12s}
+.opt:hover{border-color:var(--gold);background:rgba(216,183,106,.07)}
+.opt:active{transform:scale(.99)}
+.opt .letter{flex:0 0 38px;height:38px;border-radius:12px;display:grid;place-items:center;font-family:var(--display);font-weight:700;color:var(--gold-hi);border:1px solid var(--line);background:rgba(255,255,255,.04);transition:.18s}
+.opt .txt{flex:1;unicode-bidi:plaintext}
+.opt.sel{border-color:var(--gold);background:linear-gradient(160deg,rgba(216,183,106,.22),rgba(216,183,106,.06));box-shadow:0 0 0 3px rgba(216,183,106,.12)}
+.opt.sel .letter{background:linear-gradient(135deg,var(--gold-hi),var(--gold));color:#241a05;border-color:transparent}
+.qfoot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.flagbtn.on{background:rgba(240,176,76,.16);border-color:var(--warn);color:var(--warn)}
+.swap{animation:swap .28s ease}
+@keyframes swap{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+
+.side{position:sticky;top:96px;padding:20px}
+.side h3{font-family:var(--display);font-size:1.1rem;color:var(--gold-hi);margin-bottom:12px}
+.pal{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.pal button{aspect-ratio:1;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:.88rem;font-weight:600;position:relative;transition:.15s}
+.pal button:hover{border-color:var(--gold)}
+.pal button.done{background:rgba(216,183,106,.22);border-color:rgba(216,183,106,.55);color:var(--gold-hi)}
+.pal button.cur{outline:2px solid var(--ivory);outline-offset:2px}
+.pal button.flag::after{content:"";position:absolute;top:3px;inset-inline-end:3px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin:14px 0 4px;font-size:.8rem;color:var(--mute)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:4px;margin-inline-end:6px;vertical-align:-1px}
+.sidestats{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sidestats div{padding:10px;border-radius:14px;background:rgba(255,255,255,.04);text-align:center;font-size:.82rem;color:var(--mute)}
+.sidestats b{display:block;font-family:var(--display);font-size:1.3rem;color:var(--ivory)}
+.palToggle{display:none}
+
+/* ---------- RESULT ---------- */
+.rhead{text-align:center;padding:34px 20px 26px}
+.rhead h2{font-family:var(--display);font-size:clamp(1.6rem,4vw,2.4rem);color:var(--gold-hi)}
+.scoreRing{position:relative;width:220px;height:220px;margin:22px auto}
+.scoreRing svg{width:100%;height:100%;transform:rotate(-90deg)}
+.scoreRing .bg{stroke:rgba(255,255,255,.08)}
+.scoreRing .fg{stroke:url(#gg);stroke-linecap:round;transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1)}
+.scoreRing .n{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.scoreRing .n b{font-family:var(--display);font-size:3.2rem;line-height:1;color:var(--ivory);direction:ltr}
+.scoreRing .n small{color:var(--mute);font-size:.95rem}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:10px 0 24px}
+.stat{padding:16px;text-align:center}
+.stat b{display:block;font-family:var(--display);font-size:1.6rem}
+.stat span{font-size:.85rem;color:var(--mute)}
+.stat.ok b{color:var(--ok)} .stat.bad b{color:var(--bad)}
+.twocol{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px}
+.bars{padding:24px}
+.bars h3,.reviewhead h3{font-family:var(--display);color:var(--gold-hi);margin-bottom:14px;font-size:1.2rem}
+.bar{margin-bottom:13px}
+.bar .lab{display:flex;justify-content:space-between;font-size:.9rem;margin-bottom:5px;gap:10px}
+.bar .lab span:last-child{color:var(--mute);direction:ltr;white-space:nowrap}
+.track{height:10px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.fill{height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--gold-lo),var(--gold-hi));transition:width 1.2s cubic-bezier(.2,.8,.2,1);width:0}
+.fill.low{background:linear-gradient(90deg,#a64650,var(--bad))}
+.fill.hi{background:linear-gradient(90deg,#238a67,var(--ok))}
+.actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin:6px 0 30px}
+.reviewhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{padding:8px 16px;border-radius:99px;border:1px solid var(--line);background:var(--glass);font-size:.9rem}
+.tabs button.on{background:linear-gradient(135deg,var(--gold-hi),var(--gold));color:#241a05;border-color:transparent;font-weight:700}
+.rq{padding:22px;margin-bottom:16px;border-inline-start:4px solid var(--mute)}
+.rq.ok{border-inline-start-color:var(--ok)} .rq.bad{border-inline-start-color:var(--bad)} .rq.skip{border-inline-start-color:var(--warn)}
+.rq .h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:.88rem;color:var(--mute)}
+.rq .q{font-weight:600;font-size:1.08rem;margin-bottom:12px}
+.ro{padding:9px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:7px;display:flex;gap:10px;align-items:center;font-size:.98rem}
+.ro .txt{unicode-bidi:plaintext;flex:1}
+.ro.right{border-color:rgba(61,207,154,.6);background:rgba(61,207,154,.1)}
+.ro.wrong{border-color:rgba(232,112,122,.6);background:rgba(232,112,122,.1)}
+.ro em{font-style:normal;font-size:.78rem;color:var(--mute)}
+.exp{margin-top:10px;padding:12px 14px;border-radius:12px;background:rgba(216,183,106,.08);border:1px solid var(--line);font-size:.95rem;color:#e8dfc4}
+
+/* ---------- Modal / toast ---------- */
+.modal{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(3,5,12,.75);backdrop-filter:blur(6px);padding:18px}
+.modal.show{display:grid}
+.box{width:100%;max-width:480px;padding:28px;max-height:88vh;overflow:auto}
+.box h3{font-family:var(--display);font-size:1.4rem;color:var(--gold-hi);margin-bottom:10px}
+.box p{color:var(--mute);margin-bottom:18px}
+.box .row{display:flex;gap:10px;flex-wrap:wrap}
+.board{list-style:none;display:grid;gap:8px;margin-bottom:16px}
+.board li{display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.board li:nth-child(1){border-color:var(--gold);background:rgba(216,183,106,.12)}
+.board .rk{font-family:var(--display);font-size:1.15rem;color:var(--gold-hi);text-align:center}
+.board .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board .sc{text-align:end;direction:ltr;font-weight:700}
+.board .sc small{display:block;font-weight:400;color:var(--mute);font-size:.76rem}
+#toast{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translate(-50%,30px);opacity:0;z-index:60;padding:12px 22px;border-radius:14px;background:#141d38;border:1px solid var(--gold);color:var(--ivory);transition:.3s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- Responsive ---------- */
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr}
+  .atom{max-width:230px;order:-1}
+  .lessons{grid-template-columns:1fr 1fr}
+  .exam{grid-template-columns:1fr;padding-bottom:120px}
+  .side{position:static;display:none}
+  .side.open{display:block}
+  .palToggle{display:inline-flex}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .twocol{grid-template-columns:1fr}
+  .qcard{padding:20px 16px}
+  .qtext{font-size:1.14rem}
+  .who b{max-width:30vw}
+}
+@media (max-width:520px){
+  .modes{grid-template-columns:1fr}
+  .pal{grid-template-columns:repeat(7,1fr)}
+  .qfoot .btn{flex:1}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+@media print{
+  body::before,#fx,.actions,.tabs,.topbar{display:none!important}
+  body{background:#fff;color:#000}
+  .card{background:#fff;border-color:#bbb;box-shadow:none;backdrop-filter:none}
+  .rq,.rq *{color:#000!important}
+}
+</style>
+</head>
+<body>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<!-- ===================== START ===================== -->
+<section id="start" class="screen active">
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <div class="facts">
+          <span class="chip">الصف الثاني الثانوي</span>
+          <span class="chip">البكالوريا المصرية 2027</span>
+          <span class="chip">الترم الأول</span>
+        </div>
+        <h1>امتحان الفيزياء الشامل<br>من الأسبوع 5 إلى 12</h1>
+        <p class="lead">ثمانية دروس: السرعة النسبية، المقذوفات، عزم القوة، اتزان القوى، القدرة والكفاءة، كمية التحرك والدفع، وحفظ كمية التحرك. أسئلة اختيار من متعدد مع تصحيح فوري وشرح لكل إجابة.</p>
+        <div class="facts" id="heroFacts"></div>
+        <div class="lessons" id="lessonGrid"></div>
+      </div>
+
+      <div class="card panel">
+        <svg class="atom" viewBox="0 0 400 400" aria-hidden="true" style="max-width:150px;margin:-6px auto 10px">
+          <defs><linearGradient id="ag" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3e2ad"/><stop offset="1" stop-color="#9c7a2e"/></linearGradient></defs>
+          <g fill="none" stroke="url(#ag)" stroke-width="7">
+            <ellipse class="orb" cx="200" cy="200" rx="170" ry="62"/>
+            <ellipse class="orb b" cx="200" cy="200" rx="170" ry="62" transform="rotate(60 200 200)"/>
+            <ellipse class="orb c" cx="200" cy="200" rx="170" ry="62" transform="rotate(120 200 200)"/>
+          </g>
+          <circle cx="200" cy="200" r="24" fill="url(#ag)"/>
+        </svg>
+        <h2>سجّل بياناتك وابدأ</h2>
+        <div class="resume" id="resumeBox">
+          <b>لديك امتحان لم تُنهِه</b>
+          <div id="resumeInfo" style="color:var(--mute);font-size:.92rem"></div>
+          <div class="row">
+            <button class="btn gold sm" id="btnResume">استكمال الامتحان</button>
+            <button class="btn ghost sm" id="btnDiscard">حذف المحاولة</button>
+          </div>
+        </div>
+        <div class="field"><label for="name">الاسم الكامل</label><input id="name" autocomplete="name" maxlength="60" placeholder="مثال: أحمد محمد علي"></div>
+        <div class="field"><label for="country">البلد</label><input id="country" type="text" maxlength="60" value="مصر" placeholder="اكتب اسم البلد" required></div>
+        <div class="field"><label for="governorate">المحافظة</label>
+          <select id="governorate" required>
+            <option value="">اختر المحافظة</option>
+            <option>القاهرة</option><option>الجيزة</option><option>الإسكندرية</option><option>القليوبية</option>
+            <option>البحيرة</option><option>مطروح</option><option>كفر الشيخ</option><option>الغربية</option>
+            <option>المنوفية</option><option>الدقهلية</option><option>دمياط</option><option>الشرقية</option>
+            <option>بورسعيد</option><option>الإسماعيلية</option><option>السويس</option><option>شمال سيناء</option>
+            <option>جنوب سيناء</option><option>بني سويف</option><option>الفيوم</option><option>المنيا</option>
+            <option>أسيوط</option><option>سوهاج</option><option>قنا</option><option>الأقصر</option>
+            <option>أسوان</option><option>البحر الأحمر</option><option>الوادي الجديد</option>
+            <option>محافظة أخرى / خارج مصر</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn gold" id="btnStart" style="flex:1">ابدأ الامتحان</button>
+          <button class="btn ghost" id="btnBoard1">لوحة الشرف</button>
+        </div>
+        <ul class="rules">
+          <li>أدخل اسمك الكامل واختر البلد والمحافظة قبل بدء الامتحان.</li>
+          <li>الأسئلة وترتيب الاختيارات يتغيّران عشوائياً في كل محاولة.</li>
+          <li>يمكنك تغيير إجابتك والرجوع لأي سؤال قبل التسليم.</li>
+          <li>عند انتهاء الوقت يُسلَّم الامتحان تلقائياً، ويُحفظ تقدّمك لو أغلقت الصفحة.</li>
+          <li>خروجك من صفحة الامتحان يُسجَّل في نتيجتك.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== EXAM ===================== -->
+<section id="exam" class="screen">
+  <div class="topbar"><div class="topin">
+    <div class="who"><b id="whoName"></b><small id="whoMode"></small></div>
+    <div class="clock" id="clock">
+      <div class="ring">
+        <svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="28" fill="none" stroke-width="5"/><circle class="fg" id="ringFg" cx="32" cy="32" r="28" fill="none" stroke-width="5" stroke-dasharray="175.93" stroke-dashoffset="0"/></svg>
+        <div class="t" id="timer">00:00</div>
+      </div>
+      <button class="btn gold sm" id="btnFinish">تسليم</button>
+    </div>
+  </div></div>
+
+  <div class="exam">
+    <div>
+      <div class="card qcard" id="qcard">
+        <div class="qmeta">
+          <span class="qno" id="qno"></span>
+          <span class="chip" id="qlesson"></span>
+        </div>
+        <div class="qtext" id="qtext"></div>
+        <div class="opts" id="opts" role="radiogroup" aria-label="الاختيارات"></div>
+        <div class="qfoot">
+          <button class="btn ghost" id="btnPrev">السابق</button>
+          <button class="btn ghost flagbtn" id="btnFlag">تعليم للمراجعة</button>
+          <button class="btn ghost" id="btnClear">مسح الإجابة</button>
+          <button class="btn gold" id="btnNext">التالي</button>
+        </div>
+      </div>
+      <div style="margin-top:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--mute);font-size:.84rem">
+        <span>اختصارات: 1–4 للاختيار · ← التالي · → السابق · F للتعليم</span>
+        <button class="btn ghost sm palToggle" id="btnPal">خريطة الأسئلة</button>
+      </div>
+    </div>
+    <aside class="card side" id="side">
+      <h3>خريطة الأسئلة</h3>
+      <div class="pal" id="pal"></div>
+      <div class="legend"><span><i style="background:rgba(216,183,106,.5)"></i>تمت الإجابة</span><span><i style="background:var(--warn)"></i>للمراجعة</span><span><i style="border:2px solid var(--ivory)"></i>الحالي</span></div>
+      <div class="sidestats">
+        <div><b id="stAns">0</b>أُجيب</div>
+        <div><b id="stLeft">0</b>متبقي</div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ===================== RESULT ===================== -->
+<section id="result" class="screen">
+  <div class="wrap">
+    <div class="card rhead">
+      <span class="chip" id="saveStatus">—</span>
+      <div class="scoreRing">
+        <svg viewBox="0 0 220 220"><defs><linearGradient id="gg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3e2ad"/><stop offset="1" stop-color="#c79a3b"/></linearGradient></defs>
+          <circle class="bg" cx="110" cy="110" r="96" fill="none" stroke-width="14"/>
+          <circle class="fg" id="scoreFg" cx="110" cy="110" r="96" fill="none" stroke-width="14" stroke-dasharray="603.19" stroke-dashoffset="603.19"/></svg>
+        <div class="n"><b id="pctNum">0%</b><small id="scoreFrac"></small></div>
+      </div>
+      <h2 id="grade"></h2>
+      <p style="color:var(--mute);margin-top:6px" id="gradeSub"></p>
+    </div>
+
+    <div class="stats" style="margin-top:18px">
+      <div class="card stat ok"><b id="rOk">0</b><span>إجابات صحيحة</span></div>
+      <div class="card stat bad"><b id="rBad">0</b><span>إجابات خاطئة</span></div>
+      <div class="card stat"><b id="rSkip">0</b><span>بدون إجابة</span></div>
+      <div class="card stat"><b id="rTime">0</b><span>الوقت المستغرَق</span></div>
+      <div class="card stat"><b id="rTabs">0</b><span>مرات مغادرة الصفحة</span></div>
+    </div>
+
+    <div class="twocol">
+      <div class="card bars"><h3>مستواك في كل درس</h3><div id="lessonBars"></div></div>
+      <div class="card bars"><h3>ما الذي تراجعه الآن؟</h3><div id="advice" style="color:#e8dfc4;display:grid;gap:10px"></div></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn gold" id="btnAgain">محاولة جديدة</button>
+      <button class="btn ghost" id="btnBoard2">لوحة الشرف</button>
+      <button class="btn ghost" id="btnRetry" style="display:none">إعادة محاولة الحفظ</button>
+      <button class="btn ghost" id="btnPrint">طباعة المراجعة</button>
+    </div>
+
+    <div class="reviewhead">
+      <h3>مراجعة الأسئلة مع الشرح</h3>
+      <div class="tabs" id="tabs">
+        <button data-f="all" class="on">الكل</button>
+        <button data-f="bad">الخاطئة</button>
+        <button data-f="skip">بدون إجابة</button>
+        <button data-f="ok">الصحيحة</button>
+      </div>
+    </div>
+    <div id="review"></div>
+  </div>
+</section>
+
+<!-- ===================== MODALS ===================== -->
+<div class="modal" id="mConfirm"><div class="card box">
+  <h3>تسليم الامتحان؟</h3>
+  <p id="confirmTxt"></p>
+  <div class="row"><button class="btn gold" id="btnYes">نعم، سلّم الآن</button><button class="btn ghost" id="btnNo">أكمل الامتحان</button></div>
+</div></div>
+
+<div class="modal" id="mBoard"><div class="card box">
+  <h3>لوحة الشرف — الامتحان الشامل</h3>
+  <p style="margin-bottom:12px">أفضل محاولة لكل طالب، مرتّبة بالدرجة ثم بالأسرع.</p>
+  <ul class="board" id="boardList"><li><span></span><span>جارٍ التحميل...</span><span></span></li></ul>
+  <div class="row"><button class="btn ghost" id="btnBoardClose">إغلاق</button></div>
+</div></div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* =====================================================================
+   الإعدادات — Supabase
+   المفتاح من نوع publishable ومخصص للاستخدام في المتصفح، والحماية تتم عبر RLS
+   (نفّذ ملف supabase_setup.sql أولاً). لا تضع أبداً secret key / service_role هنا.
+   ===================================================================== */
+const SB_URL = 'https://qdzpqlywmhblcwicyvxl.supabase.co';
+const SB_KEY = 'sb_publishable_7eCBhUW2q4Id9qbU8qHn0g_4qvP--X7';
+const EXAM_SLUG = 'physics-weeks-5-12';
+const STORE_KEY = 'phx_exam_state_v1';
+const PENDING_KEY = 'phx_exam_pending_v1';
+
+let sb = null;
+try { sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false } }); }
+catch (e) { console.warn('Supabase unavailable', e); }
+
+const LESSONS = [
+  'متجهات السرعة والسرعة النسبية',   // الأسبوع 5
+  'حركة المقذوفات الأفقية',           // 6
+  'حركة المقذوفات بزاوية',            // 7
+  'عزم القوة',                        // 8
+  'اتزان القوى',                      // 9
+  'القدرة والكفاءة',                  // 10
+  'كمية التحرك والدفع',               // 11
+  'حفظ كمية التحرك'                   // 12
+];
+
+/* =====================================================================
+   بنك الأسئلة (l = رقم الدرس 1..8 ، a = رقم الإجابة الصحيحة 0..3)
+   ===================================================================== */
+const Q = [
+/* ---- الدرس 1: متجهات السرعة والسرعة النسبية (الأسبوع 5) ---- */
+{l:1,q:'يتحرك قارب مقدمته عمودية على الضفتين بسرعة 4.0 m/s بالنسبة للماء، بينما يجري النهر شرقاً بسرعة 3.0 m/s. ما سرعة القارب بالنسبة للضفة؟',o:['1.0 m/s','5.0 m/s','7.0 m/s','12 m/s'],a:1,e:'المركبتان متعامدتان، إذن v = √(4² + 3²) = 5.0 m/s، وتكون المحصلة نحو الشمال الشرقي.'},
+{l:1,q:'يعبر قارب نهراً عرضه 120 m بسرعة 6.0 m/s عمودياً على الضفة بالنسبة للماء، ويجري التيار شرقاً بسرعة 8.0 m/s. ما إزاحته شرقاً أثناء العبور؟',o:['80 m','120 m','160 m','240 m'],a:2,e:'زمن العبور يعتمد على المركبة العمودية فقط: t = 120 ÷ 6 = 20 s، ثم x = 8.0 × 20 = 160 m شرقاً.'},
+{l:1,q:'يتحرك قطار شرقاً بسرعة 8.0 m/s، ويسقط المطر رأسياً إلى أسفل بسرعة 6.0 m/s بالنسبة للأرض. ما مقدار سرعة المطر بالنسبة لراكب القطار؟',o:['2.0 m/s','7.0 m/s','10 m/s','14 m/s'],a:2,e:'الراكب يرى للمطر مركبة أفقية 8 غرباً ومركبة رأسية 6 لأسفل: v = √(8² + 6²) = 10 m/s.'},
+{l:1,q:'يتحرك قارب بسرعة 5.0 m/s بالنسبة للماء، والتيار شرقاً بسرعة 3.0 m/s. وُجِّه القارب مائلاً عكس التيار ليعبر عمودياً على الضفة. ما سرعته بالنسبة للضفة؟',o:['2.0 m/s','4.0 m/s','5.0 m/s','8.0 m/s'],a:1,e:'لينعدم الانحراف تعادل مركبة سرعة القارب غرباً سرعة التيار شرقاً: v = √(5² − 3²) = 4.0 m/s.'},
+{l:1,q:'تتحرك طائرة شرقاً بسرعة 120 m/s بالنسبة للهواء، وتهب رياح شمالاً بسرعة 50 m/s. ما سرعتها بالنسبة للأرض؟',o:['70 m/s شرقاً','170 m/s شمال شرق','130 m/s بزاوية 23° شمال الشرق','130 m/s بزاوية 67° شمال الشرق'],a:2,e:'v = √(120² + 50²) = 130 m/s، والزاوية مع الشرق θ = tan⁻¹(50/120) ≈ 23° شمال الشرق.'},
+{l:1,q:'تطير طائرة بسرعة 220 m/s بالنسبة للهواء فتقطع 3.6×10⁵ m شرقاً ثم تعود المسافة نفسها غرباً، وتهب رياح شرقاً بسرعة 20 m/s طوال الرحلة. ما نسبة زمن العودة إلى زمن الذهاب؟',o:['5 : 6','6 : 5','1 : 1','11 : 10'],a:1,e:'الذهاب: 220 + 20 = 240 m/s فالزمن 1500 s. العودة: 220 − 20 = 200 m/s فالزمن 1800 s. النسبة 1800 : 1500 = 6 : 5.'},
+
+/* ---- الدرس 2: المقذوفات الأفقية (الأسبوع 6) ---- */
+{l:2,q:'بماذا تتميز المركبة الأفقية للسرعة في حركة مقذوف أفقي (مع إهمال مقاومة الهواء)؟',o:['تسارع ثابت','سرعة ثابتة','سرعة متزايدة','تسارع متزايد'],a:1,e:'لا توجد قوة أفقية فالعجلة الأفقية aₓ = 0، وتبقى السرعة الأفقية ثابتة.'},
+{l:2,q:'يُطلق جسم أفقياً بسرعة 4.0 m/s من ارتفاع معين فيصل إلى الأرض خلال 2.0 s. احسب الارتفاع والمدى الأفقي. (g = 9.8 m/s²)',o:['h = 19.6 m ، R = 8.0 m','h = 9.8 m ، R = 8.0 m','h = 19.6 m ، R = 4.0 m','h = 39.2 m ، R = 8.0 m'],a:0,e:'h = ½gt² = ½(9.8)(2)² = 19.6 m ، R = vₓt = 4.0 × 2.0 = 8.0 m.'},
+{l:2,q:'ماذا ينتج عن مضاعفة السرعة الأفقية الابتدائية لمقذوف أفقي مع بقاء الارتفاع ثابتاً؟',o:['مضاعفة زمن الطيران','خفض زمن الطيران للنصف','مضاعفة المدى الأفقي','زيادة المدى لأربعة أمثاله'],a:2,e:'الزمن t = √(2h/g) لا يعتمد على السرعة الأفقية فيبقى ثابتاً، أما R = vₓt فيتضاعف.'},
+{l:2,q:'تنطلق كرة بلياردو أفقياً بسرعة 2.4 m/s من طاولة ارتفاعها 0.60 m. احسب زمن سقوطها والمسافة الأفقية من حافة الطاولة إلى مكان هبوطها. (g = 9.8 m/s²)',o:['0.350 s و 0.840 m','0.350 s و 1.68 m','0.700 s و 1.68 m','0.245 s و 0.588 m'],a:0,e:'t = √(2 × 0.60 ÷ 9.8) = 0.350 s ، R = 2.4 × 0.350 = 0.840 m.'},
+{l:2,q:'قُذف جسم أفقياً من أعلى مبنى ارتفاعه 45 m بسرعة 20 m/s. احسب زمن الوصول للأرض والمدى الأفقي. (g = 10 m/s²)',o:['3.0 s و 60 m','4.5 s و 90 m','3.0 s و 30 m','9.0 s و 180 m'],a:0,e:'t = √(2 × 45 ÷ 10) = 3.0 s ، R = 20 × 3 = 60 m.'},
+{l:2,q:'قُذفت عينة صخرية أفقياً بسرعة 8 m/s من ارتفاع 20 m على سطح القمر حيث g = 1.6 m/s². ما المدى الأفقي؟',o:['20 m','32 m','40 m','64 m'],a:2,e:'t = √(2 × 20 ÷ 1.6) = 5 s ، R = 8 × 5 = 40 m.'},
+
+/* ---- الدرس 3: المقذوفات بزاوية (الأسبوع 7) ---- */
+{l:3,q:'ما الزاوية التي تحقق أكبر مدى أفقي مع ثبات السرعة الابتدائية (عند العودة لمستوى الإطلاق)؟',o:['30°','45°','60°','90°'],a:1,e:'R = v₀² sin 2θ ÷ g تبلغ قيمتها العظمى عندما sin 2θ = 1 أي 2θ = 90° و θ = 45°.'},
+{l:3,q:'قُذف جسم بسرعة v₀ بزاوية 30° مع الأفقي. ما الزاوية الأخرى التي تحقق المدى نفسه بالسرعة ذاتها؟',o:['30°','45°','60°','75°'],a:2,e:'الزاويتان المتتامتان لهما قيمة sin 2θ نفسها: θ₂ = 90° − 30° = 60°.'},
+{l:3,q:'قُذفت كرة بسرعة 20 m/s بزاوية 60° مع الأفقي وعادت إلى مستوى القذف. ما زمن التحليق الكلي؟ (g = 9.8 m/s²)',o:['1.77 s','3.53 s','2.04 s','4.08 s'],a:1,e:'T = 2v₀ sin θ ÷ g = 2(20)(sin 60°) ÷ 9.8 = 3.53 s.'},
+{l:3,q:'في المقذوف السابق (20 m/s بزاوية 60° و g = 9.8 m/s²) ما أقصى ارتفاع تصل إليه الكرة؟',o:['7.65 m','15.31 m','20.4 m','30.6 m'],a:1,e:'v₀y = 20 sin 60° = 17.32 m/s ، H = (17.32)² ÷ (2 × 9.8) = 15.31 m.'},
+{l:3,q:'عند أقصى ارتفاع، ماذا تساوي سرعة المقذوف بزاوية؟',o:['صفر','قيمة عظمى','المركبة الرأسية للسرعة الابتدائية','المركبة الأفقية للسرعة الابتدائية'],a:3,e:'عند القمة تنعدم المركبة الرأسية وتبقى vₓ = v₀ cos θ ثابتة، فالسرعة تساوي v₀ cos θ.'},
+{l:3,q:'قُذف جسم بسرعة v₀ بزاوية θ مع الأفقي. عند أي زاوية يتساوى أقصى ارتفاع مع المدى الأفقي؟',o:['45°','24°','76°','90°'],a:2,e:'بمساواة v₀² sin²θ ÷ 2g مع v₀² sin 2θ ÷ g نحصل على tan θ = 4 ومنها θ ≈ 76°.'},
+{l:3,q:'ركل لاعب كرة قدم بسرعة 30 m/s وبزاوية 60° مع الرأسي. أوجد مداها الأفقي مع افتراض العودة لمستوى الركل. (g = 9.8 m/s²)',o:['45.9 m','79.53 m','91.8 m','159 m'],a:1,e:'الزاوية مع الأفقي = 90° − 60° = 30°، إذن R = 30² × sin 60° ÷ 9.8 = 79.53 m.'},
+
+/* ---- الدرس 4: عزم القوة (الأسبوع 8) ---- */
+{l:4,q:'ما وحدة قياس عزم القوة في النظام الدولي؟',o:['N','J','N·m','m/s'],a:2,e:'العزم = القوة × البعد العمودي، فوحدته نيوتن·متر (N·m).'},
+{l:4,q:'تؤثر قوة مقدارها 5.0 N عمودياً على ذراع طوله 2.0 m من نقطة الارتكاز. احسب مقدار عزمها.',o:['2.5 N·m','7.0 N·m','10.0 N·m','3.0 N·m'],a:2,e:'|M| = F × d = 5.0 × 2.0 = 10.0 N·m.'},
+{l:4,q:'قوة 4.0 N تؤثر عند طرف ذراع طوله 0.30 m بزاوية 45° معه. احسب مقدار العزم. (sin 45° ≈ 0.71)',o:['0.85 N·m','1.2 N·m','1.7 N·m','6.0 N·m'],a:0,e:'|M| = F r sin θ = 4.0 × 0.30 × 0.71 = 0.852 N·m ≈ 0.85 N·m.'},
+{l:4,q:'من أي نقطة يُفتح الباب بسهولة أكبر عند دفعه بالقوة نفسها وباتجاه متعامد مع الباب؟',o:['المفصلة مباشرة','المقبض البعيد عن المفصلة','منتصف الباب فقط','لا فرق بين النقاط'],a:1,e:'المقبض البعيد يعطي ذراع قوة أكبر فينتج عزماً أكبر بالقوة نفسها.'},
+{l:4,q:'تؤثر قوة 6.0 N عند طرف رافعة طولها 0.50 m بزاوية 30° معها. ما مقدار عزمها حول الطرف الآخر؟',o:['0.3 N·m','0.9 N·m','1.5 N·m','0.5 N·m'],a:2,e:'|M| = F r sin 30° = 6.0 × 0.50 × 0.5 = 1.5 N·m.'},
+{l:4,q:'أربع قوى متساوية المقدار F تؤثر عند طرف قضيب: F₁ مائلة لأعلى، F₂ في امتداد القضيب، F₃ عمودية على القضيب نحو الأسفل، F₄ مائلة لأسفل. أيها يسبب أكبر عزم لدوران القضيب حول نقطة الارتكاز O؟',o:['F₁','F₂','F₃','F₄'],a:2,e:'F₃ عمودية على القضيب فلها أكبر ذراع عمودي، وF₂ خط عملها يمر بالمحور فعزمها صفر، والمائلتان عزمهما أصغر.'},
+
+/* ---- الدرس 5: اتزان القوى (الأسبوع 9) ---- */
+{l:5,q:'ما الصورة الرياضية لشرط الاتزان الانتقالي؟',o:['ΣF = mg','ΣF = 0','ΣF = ma حيث a ≠ 0','ΣF = F₁ − F₂ فقط'],a:1,e:'عند الاتزان a = 0 فمحصلة القوى المؤثرة تساوي صفراً (ΣF = 0).'},
+{l:5,q:'مصباح كتلته 4.0 kg معلق بكابل وحبل أفقي شدّه P = 15 N. احسب شد الكابل T. (g = 9.8 m/s²)',o:['15 N','39.2 N','41.97 N','54.2 N'],a:2,e:'المركبتان المتعامدتان للشد: 15 N أفقياً و39.2 N رأسياً، إذن T = √(15² + 39.2²) = 41.97 N.'},
+{l:5,q:'مصباح متدلٍّ بكابلين متماثلين زاوية كل منهما مع الأفقي θ. إذا نقصت θ فأصبح الكابلان أقرب إلى الأفقي مع ثبات الوزن، فماذا يحدث للشد في كل كابل؟',o:['يزداد','يقل','يبقى ثابتاً','يصبح صفراً'],a:0,e:'من 2T sin θ = mg نجد T = mg ÷ (2 sin θ)؛ نقص θ يقلل sin θ فيزداد الشد.'},
+{l:5,q:'تدلّت قطعة معدنية كتلتها 1.5 kg من نابضين خفيفين متماثلين، يصنع كل منهما 40° مع الرأسي، وثابت كل نابض 60 N/m. احسب القوة F في كل نابض. (cos 40° ≈ 0.77 ، g = 9.8 m/s²)',o:['7.35 N','9.55 N','14.7 N','19.1 N'],a:1,e:'المركبة الرأسية: 2F cos 40° = mg ⇒ F = 1.5 × 9.8 ÷ (2 × 0.77) ≈ 9.55 N. ثابت النابض لا يلزم هنا.'},
+{l:5,q:'جسم متزن تحت تأثير ثلاث قوى على خط واحد: F₁ = 10 N لأعلى و F₂ = 6 N لأسفل. ما القوة الثالثة؟',o:['4 N لأعلى','4 N لأسفل','16 N لأعلى','صفر'],a:1,e:'باختيار الأعلى موجباً: 10 − 6 + F₃ = 0 ⇒ F₃ = −4 N أي 4 N لأسفل.'},
+
+/* ---- الدرس 6: القدرة والكفاءة (الأسبوع 10) ---- */
+{l:6,q:'ما وحدة القدرة في النظام الدولي؟',o:['الجول J','الواط W','النيوتن N','الكيلوجرام kg'],a:1,e:'القدرة = الشغل ÷ الزمن، و 1 W = 1 J/s.'},
+{l:6,q:'يرفع المصعدان A و B حِملاً كتلته 600 kg إلى ارتفاع 9.0 m؛ A في 24 s و B في 12 s. ما قدرة المصعد B؟ (g = 9.8 m/s²)',o:['1102 W','2205 W','4410 W','52920 W'],a:2,e:'الشغل المفيد W = mgh = 600 × 9.8 × 9 = 52920 J، و P_B = 52920 ÷ 12 = 4410 W وهي ضعف قدرة A.'},
+{l:6,q:'جهاز كفاءته 40% وطاقة دخله الكلية 250 J. ما طاقة خرجه المفيدة؟',o:['100 J','250 J','62.5 J','400 J'],a:0,e:'الطاقة المفيدة = 0.40 × 250 = 100 J.'},
+{l:6,q:'سخان ماء يستقبل قدرة 2400 W وينتج قدرة حرارية مفيدة 2040 W. احسب كفاءته.',o:['85%','15%','117%','60%'],a:0,e:'η = P_useful ÷ P_in × 100% = 2040 ÷ 2400 × 100% = 85%.'},
+{l:6,q:'يسحب حصان عربة بقوة 500 N في اتجاه حركتها لمسافة 40 m خلال 20 s. احسب القدرة المتولدة.',o:['250 W','1000 W','10000 W','20000 W'],a:1,e:'W = Fd = 500 × 40 = 20000 J ، P = W ÷ t = 20000 ÷ 20 = 1000 W.'},
+{l:6,q:'يصعد ثلاثة أشخاص السلم نفسه (الارتفاع نفسه): A كتلته 40 kg في 4 s، B كتلته 50 kg في 5 s، C كتلته 60 kg في 3 s. أيهم يبذل أكبر قدرة؟',o:['A','B','C','متساوية في الحالات الثلاث'],a:2,e:'عند ثبات الارتفاع تتناسب القدرة مع m ÷ t: للأول 10 وللثاني 10 وللثالث 20، فالشخص C هو الأكبر.'},
+
+/* ---- الدرس 7: كمية التحرك والدفع (الأسبوع 11) ---- */
+{l:7,q:'يتحرك شخص A كتلته 40 kg شرقاً بسرعة 0.3 m/s، ويتحرك شخص B كتلته 60 kg غرباً بسرعة 0.2 m/s. أيهما يمتلك كمية تحرك أكبر في المقدار؟',o:['الشخص A','الشخص B','متساويان في المقدار','لا يمكن التحديد'],a:2,e:'|p_A| = 40 × 0.3 = 12 kg·m/s و |p_B| = 60 × 0.2 = 12 kg·m/s. المقداران متساويان والاتجاهان متعاكسان.'},
+{l:7,q:'يؤثر مضرب في كرة تنس لمدة 4×10⁻³ s فيكسبها من السكون سرعة 50 m/s. إذا كانت كتلتها 0.060 kg، فما الدفع الذي تلقته؟',o:['0.3 N·s','3.0 N·s','12.5 N·s','750 N·s'],a:1,e:'J = Δp = m(v_f − v_i) = 0.060 × (50 − 0) = 3.0 N·s، ولا يلزم زمن التلامس لهذا الحساب.'},
+{l:7,q:'كرة كتلتها 0.10 kg تتحرك بسرعة 8 m/s، ثم ضُربت فتحركت بسرعة 6 m/s في اتجاه عمودي على حركتها الابتدائية. ما مقدار الدفع؟',o:['0.60 N·s','1.00 N·s','1.40 N·s','20 N·s'],a:1,e:'كمية التحرك قبل الضرب 0.80 وبعده 0.60 والاتجاهان متعامدان: J = √(0.8² + 0.6²) = 1.00 N·s.'},
+{l:7,q:'إذا تضاعف زمن التصادم مع ثبات التغير في كمية التحرك، فماذا يحدث للقوة المتوسطة؟',o:['تتضاعف','تقل للنصف','لا تتغير','تزداد أربعة أمثال'],a:1,e:'F̄ = |Δp| ÷ Δt، فعند مضاعفة Δt تصبح القوة F̄ ÷ 2.'},
+{l:7,q:'كرة كتلتها 0.20 kg تتحرك شرقاً بسرعة 5 m/s ثم ضُربت فتحركت غرباً بسرعة 3 m/s. ما مقدار الدفع واتجاهه؟',o:['0.4 N·s غرباً','1.0 N·s شرقاً','1.6 N·s غرباً','1.6 N·s شرقاً'],a:2,e:'باعتبار الشرق موجباً: J = m(v_f − v_i) = 0.20 × (−3 − 5) = −1.6 N·s أي 1.6 N·s غرباً.'},
+
+/* ---- الدرس 8: حفظ كمية التحرك (الأسبوع 12) ---- */
+{l:8,q:'جسم A كتلته 2.0 kg وسرعته 6.0 m/s يصطدم بجسم B كتلته 4.0 kg يتحرك عكسه بسرعة 2.0 m/s. إذا التصقا، فما سرعتهما واتجاههما؟',o:['0.67 m/s في اتجاه A','0.67 m/s في اتجاه B','2.0 m/s في اتجاه A','2.0 m/s في اتجاه B'],a:0,e:'نختار اتجاه A موجباً: v = [2(6) + 4(−2)] ÷ (2 + 4) = 4 ÷ 6 = 0.67 m/s في اتجاه حركة A الأصلية.'},
+{l:'8',q:'جسم كتلته 0.50 kg يتحرك شرقاً بسرعة 6.0 m/s يصطدم بجسم ساكن كتلته 1.00 kg ويلتحمان. احسب السرعة المشتركة بعد التصادم.',o:['1.0 m/s','2.0 m/s','3.0 m/s','6.0 m/s'],a:1,e:'v_f = [0.50(6.0) + 1.00(0)] ÷ (0.50 + 1.00) = 2.0 m/s شرقاً.'},
+{l:8,q:'تنطلق قذيفة أفقياً شرقاً من مدفع على أرض أفقية. كيف يتحرك المدفع أثناء الإطلاق (مع إهمال الدفع الخارجي الأفقي)؟',o:['شرقاً بسرعة القذيفة نفسها','غرباً بسرعة أقل من سرعة القذيفة','غرباً بسرعة القذيفة نفسها','يبقى ساكناً'],a:1,e:'كمية التحرك الكلية قبل الإطلاق صفر: m_c v_c + m_p v_p = 0، فيرتد المدفع غرباً، وتقل سرعة ارتداده لأن كتلته أكبر.'},
+{l:8,q:'يصطدم جسم A كتلته 0.30 kg وسرعته 4.0 m/s بجسم B كتلته 0.60 kg ساكن على سطح أملس. بعد التصادم يتحرك A عمودياً على خط الحركة الأصلي لأعلى، و B بزاوية 60° أسفل الخط الأصلي. ما سرعة B بعد التصادم؟',o:['2.0 m/s','4.0 m/s','6.93 m/s','8.0 m/s'],a:1,e:'أفقياً: 0.30(4.0) = 0.60 v_B cos 60° ⇒ v_B = 1.2 ÷ (0.60 × 0.5) = 4.0 m/s.'},
+{l:8,q:'يوضح المنحنى قوة مؤثرة في جسم كتلته 1.50 kg خلال 0 إلى 6 s. القوة ترتفع خطياً من الصفر إلى 6 N عند 3 s ثم تنخفض للصفر عند 6 s. إذا بدأ من السكون فما سرعته النهائية؟',o:['6.0 m/s','9.0 m/s','12 m/s','18 m/s'],a:2,e:'الدفع = مساحة المثلث = ½ × 6 s × 6 N = 18 N·s، ثم v_f = J ÷ m = 18 ÷ 1.50 = 12 m/s.'}
+];
+Q.forEach(q => q.l = Number(q.l));
+
+const MODES = {
+  full:  { label: 'الامتحان الكامل', count: Q.length, minutes: 300 }
+};
+const LET = ['أ','ب','ج','د'];
+
+/* ---------------- Helpers ---------------- */
+const $  = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const mmss = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+const human = s => { const m = Math.floor(s / 60), r = s % 60; return m ? `${m} د ${r} ث` : `${r} ث`; };
+function toast(msg, duration = 2800) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), duration); }
+function show(id) { $$('.screen').forEach(e => e.classList.toggle('active', e.id === id)); window.scrollTo(0, 0); }
+const openM  = id => $(id).classList.add('show');
+const closeM = id => $(id).classList.remove('show');
+
+/* ---------------- State ---------------- */
+let S = null, R = null, timerId = null, inExam = false, reviewFilter = 'all';
+const persist = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) {} };
+const loadSaved = () => { try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); return s && !s.done ? s : null; } catch (e) { return null; } };
+
+/* ---------------- Start screen ---------------- */
+function initStart() {
+  $('#heroFacts').innerHTML = `<span class="chip">${Q.length} سؤال اختياري</span><span class="chip">8 دروس</span><span class="chip">${MODES.full.minutes} دقيقة</span><span class="chip">شرح تفصيلي</span>`;
+  $('#lessonGrid').innerHTML = LESSONS.map((n, i) => `<div><b>الأسبوع ${i + 5}</b>${esc(n)}</div>`).join('');
+  const saved = loadSaved();
+  if (saved && saved.endAt > Date.now()) {
+    $('#resumeBox').classList.add('show');
+    $('#resumeInfo').textContent = `${saved.name} — متبقٍّ ${mmss((saved.endAt - Date.now()) / 1000)}`;
+  } else if (saved) { localStorage.removeItem(STORE_KEY); }
+  const last = localStorage.getItem('phx_last_user');
+  if (last) { try {
+    const u = JSON.parse(last);
+    $('#name').value = u.name || '';
+    $('#country').value = u.country || 'مصر';
+    $('#governorate').value = u.governorate || '';
+  } catch (e) {} }
+}
+
+function startExam() {
+  const name = $('#name').value.trim();
+  const country = $('#country').value.trim();
+  const governorate = $('#governorate').value;
+  if (name.length < 2) { toast('اكتب اسمك الكامل (حرفان على الأقل)'); $('#name').focus(); return; }
+  if (!country) { toast('اكتب اسم البلد'); $('#country').focus(); return; }
+  if (!governorate) { toast('اختر المحافظة'); $('#governorate').focus(); return; }
+  const mode = 'full', cfg = MODES.full;
+  try { localStorage.setItem('phx_last_user', JSON.stringify({ name, country, governorate })); } catch (e) {}
+  const idx = shuffle(Q.map((_, i) => i)).slice(0, cfg.count);
+  const items = idx.map(qi => ({ qi, ord: shuffle([0, 1, 2, 3]) }));
+  const now = Date.now();
+  S = { name, country, governorate, mode, items, ans: {}, flag: {}, cur: 0, motivationShown: false, startAt: now, dur: cfg.minutes * 60, endAt: now + cfg.minutes * 60000, tabs: 0, done: false };
+  S.startMotivationShown = false;
+  persist(); enterExam();
+}
+
+function enterExam() {
+  inExam = true; show('exam');
+  $('#whoName').textContent = S.name;
+  $('#whoMode').textContent = `${MODES[S.mode].label} · ${S.items.length} سؤالاً`;
+  buildPalette(); renderQ(); tick();
+  if (!S.startMotivationShown) {
+    S.startMotivationShown = true;
+    persist();
+    toast('✨ ابدأ بثقة وهدوء! اقرأ كل سؤال بعناية، وثق في مذاكرتك. أنت قادر على تحقيق نتيجة تفرحك.', 5600);
+  }
+  clearInterval(timerId); timerId = setInterval(tick, 250);
+}
+
+/* ---------------- Timer ---------------- */
+const RING = 175.93;
+function tick() {
+  if (!S) return;
+  const rem = (S.endAt - Date.now()) / 1000;
+  $('#timer').textContent = mmss(rem);
+  const frac = Math.max(0, Math.min(1, rem / S.dur));
+  $('#ringFg').style.strokeDashoffset = RING * (1 - frac);
+  const c = $('#clock'); c.classList.toggle('warn', rem <= 300 && rem > 60); c.classList.toggle('danger', rem <= 60);
+  if (rem <= 0) { clearInterval(timerId); finish(true); }
+}
+
+/* ---------------- Question rendering ---------------- */
+function renderQ() {
+  const it = S.items[S.cur], q = Q[it.qi], chosen = S.ans[S.cur];
+  const card = $('#qcard'); card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
+  $('#qno').textContent = `السؤال ${S.cur + 1} من ${S.items.length}`;
+  $('#qlesson').textContent = LESSONS[q.l - 1];
+  $('#qtext').textContent = q.q;
+  if (!S.motivationShown && S.cur >= Math.floor(S.items.length / 2)) {
+    S.motivationShown = true;
+    persist();
+    toast('💪 وصلت إلى منتصف الامتحان! أحسنت، حافظ على تركيزك وخد كل سؤال بهدوء. النصف الثاني فرصتك تكمل بنفس القوة!', 5600);
+  }
+  $('#opts').innerHTML = it.ord.map((orig, p) =>
+    `<button class="opt ${chosen === orig ? 'sel' : ''}" role="radio" aria-checked="${chosen === orig}" data-p="${p}">
+       <span class="letter">${LET[p]}</span><span class="txt" dir="auto">${esc(q.o[orig])}</span></button>`).join('');
+  $$('#opts .opt').forEach(b => b.onclick = () => choose(+b.dataset.p));
+  $('#btnPrev').disabled = S.cur === 0;
+  $('#btnNext').textContent = S.cur === S.items.length - 1 ? 'مراجعة وتسليم' : 'التالي';
+  $('#btnFlag').classList.toggle('on', !!S.flag[S.cur]);
+  $('#btnFlag').textContent = S.flag[S.cur] ? 'إزالة التعليم' : 'تعليم للمراجعة';
+  renderPalette();
+}
+function choose(p) { S.ans[S.cur] = S.items[S.cur].ord[p]; persist(); renderQ(); }
+function go(i) { S.cur = Math.max(0, Math.min(S.items.length - 1, i)); persist(); renderQ(); }
+function buildPalette() {
+  $('#pal').innerHTML = S.items.map((_, i) => `<button data-i="${i}" aria-label="سؤال ${i + 1}">${i + 1}</button>`).join('');
+  $$('#pal button').forEach(b => b.onclick = () => { go(+b.dataset.i); $('#side').classList.remove('open'); });
+}
+function renderPalette() {
+  const bs = $$('#pal button'); let done = 0;
+  bs.forEach((b, i) => {
+    const a = S.ans[i] !== undefined; if (a) done++;
+    b.className = (a ? 'done ' : '') + (S.flag[i] ? 'flag ' : '') + (i === S.cur ? 'cur' : '');
+  });
+  $('#stAns').textContent = done; $('#stLeft').textContent = S.items.length - done;
+}
+
+/* ---------------- Finish ---------------- */
+function askFinish() {
+  const un = S.items.length - Object.keys(S.ans).length, fl = Object.keys(S.flag).filter(k => S.flag[k]).length;
+  let t = un ? `لديك ${un} سؤالاً بدون إجابة.` : 'أجبت عن جميع الأسئلة.';
+  if (fl) t += ` وهناك ${fl} سؤالاً معلّماً للمراجعة.`;
+  $('#confirmTxt').textContent = t + ' بعد التسليم لا يمكن تعديل الإجابات.';
+  openM('#mConfirm');
+}
+
+async function finish(auto) {
+  if (!S || S.done) return;
+  S.done = true; inExam = false; clearInterval(timerId); closeM('#mConfirm');
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  const spent = Math.max(1, Math.min(S.dur, Math.round((Math.min(Date.now(), S.endAt) - S.startAt) / 1000)));
+  let score = 0, skipped = 0; const bd = {}, answers = [];
+  S.items.forEach((it, i) => {
+    const q = Q[it.qi], ch = S.ans[i], ok = ch === q.a;
+    bd[q.l] = bd[q.l] || { c: 0, t: 0 }; bd[q.l].t++;
+    if (ch === undefined) skipped++; else if (ok) { score++; bd[q.l].c++; }
+    answers.push({ q: it.qi, a: ch === undefined ? null : ch, ok });
+  });
+  const total = S.items.length, pct = Math.round(score / total * 10000) / 100;
+  R = { name: S.name, country: S.country || '', governorate: S.governorate || '', mode: S.mode, score, total, pct, skipped, wrong: total - score - skipped, spent, tabs: S.tabs, bd, answers };
+  renderResult(); show('result'); fireworks(pct);
+  toast(auto
+    ? '🏁 وصلت إلى خط النهاية! بذلت مجهودك، وامتحانك اتسلّم تلقائيًا لانتهاء الوقت. افتخر بمحاولتك واستفد من النتيجة.'
+    : '🏁 أحسنت، وصلت إلى نهاية الامتحان! سواء كانت النتيجة كما تمنيت أم لا، كل محاولة بتقوّيك. راجع إجاباتك وواصل التقدم!', 6800);
+  saveResult();
+}
+
+/* ---------------- Save to Supabase ---------------- */
+async function saveResult(savedRow = null) {
+  const st = $('#saveStatus'), rb = $('#btnRetry');
+  st.className = 'chip'; st.textContent = 'جارٍ حفظ نتيجتك...'; rb.style.display = 'none';
+  // عند إعادة المحاولة نرسل نفس السجل المحفوظ، ولا نعيد تكوينه من حالة الامتحان.
+  const row = savedRow ? (() => {
+    const { ["رقم الهاتف"]: oldPhoneField, ...cleanSavedRow } = savedRow;
+    return {
+    ...cleanSavedRow,
+    student_code: [savedRow.country || savedRow["البلد"], savedRow.governorate || savedRow["المحافظة"]].filter(Boolean).join(' - '),
+    "البلد": savedRow["البلد"] || savedRow.country || '',
+    "المحافظة": savedRow["المحافظة"] || savedRow.governorate || ''
+    };
+  })() : {
+    exam_slug: EXAM_SLUG, mode: R.mode, student_name: R.name,
+    student_code: [R.country, R.governorate].filter(Boolean).join(' - '),
+    "البلد": R.country, "المحافظة": R.governorate,
+    score: R.score, total: R.total, percentage: R.pct,
+    duration_seconds: S.dur, time_spent_seconds: R.spent, tab_switches: R.tabs,
+    answers: R.answers, lesson_breakdown: R.bd, user_agent: navigator.userAgent.slice(0, 200)
+  };
+  if (!sb) { failSave(row, 'تعذّر تهيئة اتصال Supabase. تأكد من تحميل مكتبة الاتصال.'); return; }
+  try {
+    // إرسال فقط دون طلب إرجاع الصف؛ هذا يمنع الحاجة إلى صلاحية SELECT للطلاب.
+    const { error } = await sb.from('exam_results').insert(row);
+    if (error) throw error;
+    st.className = 'chip ok'; st.textContent = 'تم حفظ نتيجتك في قاعدة البيانات ✓';
+    try { localStorage.removeItem(PENDING_KEY); } catch (e) {}
+  } catch (e) {
+    console.error('Supabase insert failed:', e);
+    const detail = [e.code, e.message, e.details, e.hint].filter(Boolean).join(' | ');
+    failSave(row, 'فشل حفظ النتيجة: ' + (detail || 'خطأ غير معروف') );
+  }
+}
+function failSave(row, msg) {
+  $('#saveStatus').className = 'chip bad'; $('#saveStatus').textContent = msg; $('#btnRetry').style.display = '';
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(row)); } catch (e) {}
+}
+
+/* ---------------- Leaderboard ---------------- */
+async function showBoard() {
+  openM('#mBoard');
+  const ul = $('#boardList'); ul.innerHTML = '<li><span></span><span>جارٍ التحميل...</span><span></span></li>';
+  if (!sb) { ul.innerHTML = '<li><span></span><span>تعذّر الاتصال بقاعدة البيانات</span><span></span></li>'; return; }
+  try {
+    const { data, error } = await sb.from('exam_leaderboard').select('student_name,score,total,percentage,time_spent_seconds')
+      .eq('exam_slug', EXAM_SLUG).eq('mode', 'full')
+      .order('percentage', { ascending: false }).order('time_spent_seconds', { ascending: true }).limit(10);
+    if (error) throw error;
+    if (!data.length) { ul.innerHTML = '<li><span></span><span>لا توجد نتائج بعد — كن أول المتصدرين.</span><span></span></li>'; return; }
+    ul.innerHTML = data.map((r, i) => `<li><span class="rk">${i + 1}</span><span class="nm">${esc(r.student_name)}</span>
+      <span class="sc">${Number(r.percentage).toFixed(1)}%<small>${r.score}/${r.total} · ${human(r.time_spent_seconds)}</small></span></li>`).join('');
+  } catch (e) { console.error(e); ul.innerHTML = '<li><span></span><span>تعذّر تحميل لوحة الشرف</span><span></span></li>'; }
+}
+
+/* ---------------- Result rendering ---------------- */
+function gradeOf(p) {
+  if (p >= 90) return ['مستوى استثنائي', 'أنت جاهز تماماً لهذه الدروس.'];
+  if (p >= 75) return ['ممتاز', 'نتيجة قوية — راجع الأسئلة الخاطئة لتصل للدرجة النهائية.'];
+  if (p >= 60) return ['جيد', 'أساسك سليم، وتحتاج تثبيت بعض الأفكار.'];
+  if (p >= 50) return ['مقبول', 'راجع الدروس الأضعف أدناه ثم أعد المحاولة.'];
+  return ['تحتاج إلى مراجعة', 'ابدأ بالدروس الأضعف وحلّ أسئلتها مع الشرح.'];
+}
+function renderResult() {
+  const [g, sub] = gradeOf(R.pct);
+  $('#grade').textContent = g; $('#gradeSub').textContent = sub;
+  $('#scoreFrac').textContent = `${R.score} من ${R.total}`;
+  $('#rOk').textContent = R.score; $('#rBad').textContent = R.wrong; $('#rSkip').textContent = R.skipped;
+  $('#rTime').textContent = human(R.spent); $('#rTabs').textContent = R.tabs;
+
+  const fg = $('#scoreFg'); fg.style.strokeDashoffset = 603.19;
+  requestAnimationFrame(() => requestAnimationFrame(() => { fg.style.strokeDashoffset = 603.19 * (1 - R.pct / 100); }));
+  const num = $('#pctNum'), t0 = performance.now();
+  (function up(t) { const k = Math.min(1, (t - t0) / 1400); num.textContent = (R.pct * (1 - Math.pow(1 - k, 3))).toFixed(0) + '%'; if (k < 1) requestAnimationFrame(up); else num.textContent = Math.round(R.pct) + '%'; })(t0);
+
+  const rows = Object.keys(R.bd).map(Number).sort((a, b) => a - b).map(l => ({ l, ...R.bd[l], p: R.bd[l].c / R.bd[l].t * 100 }));
+  $('#lessonBars').innerHTML = rows.map(r => `<div class="bar"><div class="lab"><span>${esc(LESSONS[r.l - 1])}</span><span>${r.c}/${r.t}</span></div><div class="track"><div class="fill ${r.p < 50 ? 'low' : r.p >= 80 ? 'hi' : ''}" data-w="${r.p}"></div></div></div>`).join('');
+  setTimeout(() => $$('#lessonBars .fill').forEach(f => f.style.width = f.dataset.w + '%'), 120);
+
+  const weak = rows.filter(r => r.p < 70).sort((a, b) => a.p - b.p).slice(0, 3);
+  $('#advice').innerHTML = weak.length
+    ? weak.map(r => `<div>• <b>${esc(LESSONS[r.l - 1])}</b> (الأسبوع ${r.l + 4}) — أجبت ${r.c} من ${r.t} فقط.</div>`).join('') + '<div style="color:var(--mute)">افتح تبويب «الخاطئة» أدناه واقرأ الشرح قبل المحاولة التالية.</div>'
+    : '<div>أداؤك قوي في كل الدروس التي ظهرت لك. جرّب الامتحان الشامل مرة أخرى لأسئلة مختلفة الترتيب.</div>';
+  if (R.tabs >= 3) $('#advice').innerHTML += `<div style="color:var(--warn)">خرجت من صفحة الامتحان ${R.tabs} مرات — الأفضل التركيز في الامتحان القادم.</div>`;
+
+  reviewFilter = 'all'; $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.f === 'all'));
+  renderReview();
+}
+function renderReview() {
+  const html = S.items.map((it, i) => {
+    const q = Q[it.qi], ch = S.ans[i];
+    const st = ch === undefined ? 'skip' : ch === q.a ? 'ok' : 'bad';
+    if (reviewFilter !== 'all' && reviewFilter !== st) return '';
+    const lab = { ok: 'صحيحة', bad: 'خاطئة', skip: 'بدون إجابة' }[st];
+    const opts = it.ord.map((orig, p) => {
+      const cls = orig === q.a ? 'right' : orig === ch ? 'wrong' : '';
+      const tag = orig === q.a ? '<em>الإجابة الصحيحة</em>' : orig === ch ? '<em>إجابتك</em>' : '';
+      return `<div class="ro ${cls}"><b>${LET[p]}</b><span class="txt" dir="auto">${esc(q.o[orig])}</span>${tag}</div>`;
+    }).join('');
+    return `<div class="card rq ${st}"><div class="h"><span>سؤال ${i + 1} · ${esc(LESSONS[q.l - 1])}</span><span class="chip ${st === 'ok' ? 'ok' : st === 'bad' ? 'bad' : ''}">${lab}</span></div>
+      <div class="q">${esc(q.q)}</div>${opts}<div class="exp"><b>الشرح:</b> ${esc(q.e)}</div></div>`;
+  }).join('');
+  $('#review').innerHTML = html || '<div class="card" style="padding:26px;text-align:center;color:var(--mute)">لا توجد أسئلة في هذا القسم.</div>';
+}
+
+/* ---------------- Particles + celebration ---------------- */
+const cv = $('#fx'), cx = cv.getContext('2d'); let dust = [], burst = [];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function sizeCv() { cv.width = innerWidth; cv.height = innerHeight; }
+sizeCv(); addEventListener('resize', sizeCv);
+for (let i = 0; i < 42; i++) dust.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: Math.random() * 1.5 + .4, s: Math.random() * .28 + .07, a: Math.random() * .45 + .12 });
+function loop() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  dust.forEach(p => { p.y -= p.s; if (p.y < -4) { p.y = cv.height + 4; p.x = Math.random() * cv.width; } cx.beginPath(); cx.fillStyle = `rgba(230,196,106,${p.a})`; cx.arc(p.x, p.y, p.r, 0, 7); cx.fill(); });
+  burst.forEach(b => { b.x += b.vx; b.y += b.vy; b.vy += .12; b.life--; cx.fillStyle = `rgba(${b.c},${Math.max(0, b.life / 100)})`; cx.fillRect(b.x, b.y, b.w, b.h); });
+  burst = burst.filter(b => b.life > 0);
+  requestAnimationFrame(loop);
+}
+if (!reduce) loop();
+function fireworks(p) {
+  if (reduce || p < 75) return;
+  const cols = ['243,226,173', '216,183,106', '244,239,226', '61,207,154'];
+  for (let i = 0; i < 140; i++) burst.push({ x: cv.width / 2, y: cv.height * .35, vx: (Math.random() - .5) * 11, vy: Math.random() * -9 - 2, w: Math.random() * 6 + 3, h: Math.random() * 4 + 2, life: 100 + Math.random() * 40, c: cols[i % 4] });
+}
+
+/* ---------------- Events ---------------- */
+$('#btnStart').onclick = startExam;
+$('#btnBoard1').onclick = $('#btnBoard2').onclick = showBoard;
+$('#btnBoardClose').onclick = () => closeM('#mBoard');
+$('#btnPrev').onclick = () => go(S.cur - 1);
+$('#btnNext').onclick = () => { if (S.cur === S.items.length - 1) askFinish(); else go(S.cur + 1); };
+$('#btnClear').onclick = () => { delete S.ans[S.cur]; persist(); renderQ(); };
+$('#btnFlag').onclick = () => { S.flag[S.cur] = !S.flag[S.cur]; persist(); renderQ(); };
+$('#btnFinish').onclick = askFinish;
+$('#btnYes').onclick = () => finish(false);
+$('#btnNo').onclick = () => closeM('#mConfirm');
+$('#btnPal').onclick = () => $('#side').classList.toggle('open');
+$('#btnResume').onclick = () => { S = loadSaved(); if (S) enterExam(); };
+$('#btnDiscard').onclick = () => { localStorage.removeItem(STORE_KEY); $('#resumeBox').classList.remove('show'); };
+$('#btnAgain').onclick = () => { S = null; R = null; initStart(); show('start'); };
+$('#btnRetry').onclick = () => { try { const row = JSON.parse(localStorage.getItem(PENDING_KEY)); if (row) saveResult(row); else toast('لا توجد نتيجة محفوظة لإعادة إرسالها.'); } catch (e) { console.error(e); toast('تعذّرت قراءة النتيجة المحفوظة.'); } };
+$('#btnPrint').onclick = () => { reviewFilter = 'all'; renderReview(); window.print(); };
+$$('#tabs button').forEach(b => b.onclick = () => { reviewFilter = b.dataset.f; $$('#tabs button').forEach(x => x.classList.toggle('on', x === b)); renderReview(); });
+$$('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); }));
+
+document.addEventListener('keydown', e => {
+  if (!inExam || !S || document.querySelector('.modal.show')) return;
+  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (e.key >= '1' && e.key <= '4') choose(+e.key - 1);
+  else if (e.key === 'ArrowLeft') { if (S.cur < S.items.length - 1) go(S.cur + 1); }
+  else if (e.key === 'ArrowRight') go(S.cur - 1);
+  else if (e.key.toLowerCase() === 'f') $('#btnFlag').click();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!inExam || !S) return;
+  if (document.hidden) { S.tabs++; persist(); } else { toast('تم تسجيل مغادرتك لصفحة الامتحان'); }
+});
+addEventListener('beforeunload', e => { if (inExam) { e.preventDefault(); e.returnValue = ''; } });
+
+initStart();
+</script>
+<style>
+  .developer-credit{direction:rtl;text-align:center;margin:34px auto 18px;padding:18px 14px 12px;max-width:1120px;position:relative;font-family:var(--display);font-size:clamp(1rem,2.5vw,1.22rem);font-weight:700;letter-spacing:.2px;color:#f3e2ad;background:linear-gradient(180deg,rgba(216,183,106,.075),rgba(216,183,106,.015));border-top:1px solid rgba(216,183,106,.42);text-shadow:0 1px 0 #fff0c2,0 3px 12px rgba(216,183,106,.45);}
+  .developer-credit span{background:linear-gradient(110deg,#8d6822 0%,#f8e8b5 24%,#c79a3b 48%,#fff1bd 68%,#9c742b 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 5px rgba(216,183,106,.35));}
+  .developer-credit:before,.developer-credit:after{content:"✦";color:#d8b76a;font-size:.78em;margin:0 12px;text-shadow:0 0 12px rgba(216,183,106,.8);}
+  @media print{.developer-credit{color:#8d6822!important;background:none!important;text-shadow:none!important;border-top:1px solid #c9a34d}.developer-credit span{color:#8d6822!important;-webkit-text-fill-color:#8d6822!important}}
+</style>
+<footer class="developer-credit"><span>تطوير محمد رمضان الحرباوي</span></footer>
+</body>
+</html>
