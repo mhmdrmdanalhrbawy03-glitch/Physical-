@@ -1,97 +1,42 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#080d1b">
-<title>بوابة الامتحانات | المنصة الملكية</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#070d20"><meta name="description" content="بوابة الامتحانات الملكية - اختر امتحانك وابدأ رحلتك نحو التفوق">
+<title>البوابة الملكية للامتحانات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#080d1b;--panel:#111a30;--gold:#e2c17b;--gold2:#ffe9b2;--muted:#a8b1c7;--line:rgba(226,193,123,.22);--white:#f7f3e9}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;color:var(--white);font-family:Cairo,Tahoma,sans-serif;background:radial-gradient(900px 550px at 85% -10%,rgba(185,143,55,.20),transparent 65%),radial-gradient(700px 500px at -10% 100%,rgba(57,99,190,.18),transparent 65%),linear-gradient(145deg,#070b15,#101a31 65%,#080d1b)}
-button{font:inherit;cursor:pointer}
-.shell{max-width:1120px;margin:auto;padding:26px 20px 56px}
-header{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:50px}
-.brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.2px}
-.logo{width:46px;height:46px;border:1px solid var(--line);border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(255,233,178,.17),rgba(226,193,123,.04));font-size:23px}
-.brand small{display:block;color:var(--muted);font-weight:500;font-size:11px}
-.status{border:1px solid var(--line);border-radius:99px;padding:7px 13px;color:var(--gold2);font-size:12px;background:rgba(255,255,255,.035)}
-.hero{text-align:center;max-width:760px;margin:0 auto 42px}
-.eyebrow{color:var(--gold);font-size:13px;font-weight:800;letter-spacing:1px}
-h1{font-size:clamp(32px,6vw,56px);line-height:1.25;margin:12px 0;background:linear-gradient(110deg,#fff3cf,var(--gold),#b98b3d);background-clip:text;-webkit-background-clip:text;color:transparent;font-weight:900}
-.hero p{color:var(--muted);font-size:16px;margin:12px auto;max-width:620px;line-height:2}
-.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:900px;margin:auto}
-.exam-card{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:26px;padding:27px;background:linear-gradient(150deg,rgba(255,255,255,.075),rgba(255,255,255,.025));box-shadow:0 25px 70px rgba(0,0,0,.25);transition:transform .2s,border-color .2s}
-.exam-card:hover{transform:translateY(-5px);border-color:rgba(226,193,123,.55)}
-.exam-card:before{content:"";position:absolute;width:190px;height:190px;border-radius:50%;background:rgba(226,193,123,.07);top:-110px;left:-70px}
-.symbol{width:62px;height:62px;border-radius:20px;display:grid;place-items:center;font-size:31px;background:rgba(226,193,123,.12);border:1px solid var(--line);margin-bottom:20px}
-.exam-card h2{font-size:25px;margin:0 0 8px;color:var(--gold2)}
-.exam-card p{color:var(--muted);line-height:1.9;min-height:58px;margin:0 0 20px;font-size:14px}
-.meta{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
-.meta span{font-size:11px;color:#e6d5ad;border:1px solid var(--line);border-radius:99px;padding:5px 10px;background:rgba(0,0,0,.12)}
-.open{width:100%;border:0;border-radius:14px;padding:13px 18px;color:#211806;font-weight:900;background:linear-gradient(110deg,var(--gold2),var(--gold));box-shadow:0 8px 24px rgba(226,193,123,.17)}
-.open:hover{filter:brightness(1.07)}
-.note{text-align:center;color:var(--muted);font-size:12px;margin:28px 0 0}
-footer{text-align:center;color:#7e89a4;font-size:12px;margin-top:48px}
-#viewer{display:none;position:fixed;inset:0;background:#070b15;z-index:10}
-.viewerbar{height:58px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;background:#101a30;border-bottom:1px solid var(--line)}
-.viewerbar strong{color:var(--gold2);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.back{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.05);color:var(--white);padding:8px 14px;white-space:nowrap}
-#examFrame{display:block;width:100%;height:calc(100% - 58px);border:0;background:#080d1b}
-@media(max-width:700px){.shell{padding:18px 14px 38px}header{margin-bottom:34px}.cards{grid-template-columns:1fr}.exam-card p{min-height:0}.hero p{font-size:14px}.exam-card{padding:23px}}
-</style>
-</head>
+:root{--gold:#ffd66e;--gold2:#ffb72e;--navy:#070d20;--panel:rgba(13,24,49,.78);--line:rgba(255,220,135,.25);--muted:#b7c2d9}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#18356b 0,#0a1530 42%,#050a17 100%);color:#fff;font-family:'Cairo',Tahoma,sans-serif;overflow-x:hidden}
+body:before,body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background-image:radial-gradient(2px 2px at 12% 22%,#ffe5a4 50%,transparent 60%),radial-gradient(1px 1px at 76% 18%,#fff 50%,transparent 60%),radial-gradient(2px 2px at 88% 72%,#65cfff 50%,transparent 60%),radial-gradient(1px 1px at 33% 82%,#fff 50%,transparent 60%);background-size:290px 260px;opacity:.45;animation:twinkle 7s ease-in-out infinite alternate}
+body:after{filter:blur(1px);transform:translateY(25px);opacity:.22;animation:drift 18s linear infinite}
+@keyframes twinkle{to{opacity:.8;transform:scale(1.025)}}@keyframes drift{to{transform:translateY(-45px)}}
+.wrap{width:min(1160px,calc(100% - 36px));margin:auto}.topbar{position:sticky;top:12px;z-index:20;margin:12px auto 0;width:min(1240px,calc(100% - 28px));height:68px;border:1px solid rgba(255,220,135,.35);border-radius:22px;background:rgba(4,10,24,.78);backdrop-filter:blur(18px);display:flex;align-items:center;justify-content:space-between;padding:0 24px;box-shadow:0 10px 45px #0008,inset 0 1px #fff2}
+.brand{display:flex;align-items:center;gap:12px;font-weight:900;color:var(--gold);font-size:18px}.crown{font-size:32px;filter:drop-shadow(0 0 12px #ffbd38);animation:float 3s ease-in-out infinite}.brand small{display:block;color:#c7d1e4;font-size:11px;font-weight:500;margin-top:-5px}.topnote{color:#f7d98f;font-weight:700}.topnote span{font-size:23px;vertical-align:middle;margin-left:8px}.navlinks{display:flex;gap:10px}.navlinks a{color:#e7edf9;text-decoration:none;font-size:13px;padding:9px 16px;border-radius:30px;transition:.25s}.navlinks a:hover{background:#ffcf5b;color:#1b1720;box-shadow:0 0 20px #ffc54c77}
+.hero{position:relative;margin:26px auto 0;height:390px;border-radius:28px;overflow:hidden;border:1px solid #ffda8733;box-shadow:0 25px 80px #0008}.hero img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block;filter:saturate(1.05)}.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 48%,#081127 100%),linear-gradient(90deg,#07102733,#07102700,#07102733);pointer-events:none}.hero-caption{position:absolute;z-index:2;bottom:20px;right:28px;left:28px;text-align:center;color:#fff;text-shadow:0 2px 18px #000}.hero-caption p{margin:0;color:#ffe3a0;font-weight:700;font-size:clamp(14px,2vw,19px)}
+.intro{text-align:center;padding:30px 0 10px}.eyebrow{color:var(--gold);font-size:13px;font-weight:800;letter-spacing:1px}.intro h1{font-size:clamp(27px,4vw,43px);margin:4px 0 8px;font-weight:900;background:linear-gradient(90deg,#fff3c6,#ffca4e,#fff0b0);background-clip:text;-webkit-background-clip:text;color:transparent;text-shadow:0 8px 35px #ffb72e22}.intro p{color:var(--muted);margin:0;font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin:32px auto 26px}.exam-card{position:relative;isolation:isolate;overflow:hidden;border-radius:26px;padding:27px 28px 25px;background:linear-gradient(145deg,rgba(20,38,72,.92),rgba(7,15,32,.92));border:1px solid rgba(255,218,135,.3);box-shadow:0 18px 55px #0006,inset 0 1px #ffffff1a;transition:transform .35s,border-color .35s,box-shadow .35s;animation:rise .8s both}.exam-card:nth-child(2){animation-delay:.15s}.exam-card:before{content:"";position:absolute;inset:-2px;z-index:-1;background:linear-gradient(125deg,transparent 15%,#ffd46a22 45%,transparent 70%);transform:translateX(110%);transition:transform .8s}.exam-card:hover{transform:translateY(-9px);border-color:#ffda77a8;box-shadow:0 25px 65px #0009,0 0 35px #ffca4c22}.exam-card:hover:before{transform:translateX(-110%)}
+.card-top{display:flex;justify-content:space-between;align-items:center}.subject-icon{width:66px;height:66px;display:grid;place-items:center;border-radius:20px;font-size:34px;background:linear-gradient(145deg,#ffffff18,#ffffff05);border:1px solid #ffffff22;box-shadow:inset 0 1px #fff2,0 8px 25px #0005}.tag{font-size:11px;color:#ffe3a0;border:1px solid #ffda7755;border-radius:30px;padding:6px 12px;background:#ffca4c12}.exam-card h2{font-size:27px;margin:19px 0 5px;color:#fff0c2;font-weight:900}.exam-card p{color:#b8c5dc;line-height:1.9;margin:0 0 20px;font-size:14px}.meta{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:22px}.meta span{font-size:12px;color:#e4eafa;padding:7px 12px;border:1px solid #ffffff20;border-radius:30px;background:#ffffff08}.enter{width:100%;border:0;border-radius:15px;padding:15px 18px;background:linear-gradient(100deg,#ffe8a4,#ffc64b 55%,#ffe18a);color:#211707;font:900 16px 'Cairo',sans-serif;cursor:pointer;box-shadow:0 8px 25px #ffbf3c44,inset 0 1px #fff;transition:.25s}.enter:hover{transform:translateY(-2px);box-shadow:0 12px 32px #ffbf3c77;filter:brightness(1.06)}.enter:active{transform:scale(.99)}
+.features{display:flex;justify-content:center;gap:clamp(15px,5vw,65px);flex-wrap:wrap;margin:32px auto 25px;color:#f7dfaa;font-size:13px}.features span{display:flex;align-items:center;gap:8px}.features b{font-size:19px;filter:drop-shadow(0 0 7px #ffca4c)}footer{text-align:center;color:#7786a4;font-size:12px;padding:15px 0 28px}
+#examView{display:none;position:fixed;inset:0;z-index:50;background:#050a17}.exambar{height:58px;background:#0c1830;border-bottom:1px solid #ffcf5b55;display:flex;align-items:center;justify-content:space-between;padding:0 16px}.exambar strong{color:#ffdc8a}.back{border:1px solid #ffcf5b77;background:#ffcf5b;color:#211707;border-radius:10px;padding:8px 15px;font:800 13px 'Cairo';cursor:pointer}#examFrame{width:100%;height:calc(100% - 58px);border:0;background:white}
+@keyframes float{50%{transform:translateY(-5px) rotate(-4deg)}}@keyframes rise{from{opacity:0;transform:translateY(25px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){.topbar{height:58px;padding:0 14px}.navlinks{display:none}.brand{font-size:15px}.crown{font-size:26px}.hero{height:245px;margin-top:16px;border-radius:20px}.hero-caption{bottom:12px}.intro{padding-top:25px}.cards{grid-template-columns:1fr;gap:16px;margin-top:24px}.exam-card{padding:22px}.exam-card h2{font-size:24px}.features{gap:13px;font-size:12px}.wrap{width:min(100% - 24px,560px)}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
+</style></head>
 <body>
-<main class="shell" id="home">
-<header>
-  <div class="brand"><div class="logo">👑</div><div>المنصة الملكية<small>بوابة الامتحانات الإلكترونية</small></div></div>
-  <div class="status">● الامتحانات المتاحة: ٢</div>
-</header>
-<section class="hero">
-  <div class="eyebrow">WELCOME TO YOUR EXAM CENTER</div>
-  <h1>ابدأ امتحانك بثقة</h1>
-  <p>اختر المادة التي تريد أداء امتحانها. ستنتقل إلى الامتحان داخل الموقع مباشرةً، مع الحفاظ على نظام كل امتحان وإعداداته الأصلية.</p>
+<header class="topbar"><div class="brand"><span class="crown">♛</span><div>الامتحانات الملكية<small>بوابتك الإلكترونية للتميز</small></div></div><nav class="navlinks"><a href="#home">الرئيسية</a><a href="#exams">عن المنصة</a><a href="#footer">تواصل معنا</a></nav><div class="topnote"><span>🏆</span> بالتوفيق .. دائمًا</div></header>
+<main id="home" class="wrap">
+<section class="hero" aria-label="واجهة البوابة الملكية"><img src="hero-royal.png" alt="تصميم ملكي ذهبي وأزرق للبوابة التعليمية"><div class="hero-caption"><p>رحلتك نحو التفوق تبدأ باختيارك ✨</p></div></section>
+<section class="intro"><div class="eyebrow">✦ اختبر مستواك بثقة ✦</div><h1>اختر امتحانك وابدأ التحدي</h1><p>تجربة امتحان مميزة، سهلة وسريعة — وكل امتحان يعمل بنظامه الأصلي.</p></section>
+<section class="cards" id="exams">
+<article class="exam-card"><div class="card-top"><div class="subject-icon">⚛️</div><span class="tag">✦ الترم الأول</span></div><h2>امتحان الفيزياء</h2><p>الامتحان الشامل في الفيزياء — الأسابيع من ٥ إلى ١٢، للصف الثاني الثانوي.</p><div class="meta"><span>🎓 الصف الثاني الثانوي</span><span>☷ اختبار تفاعلي</span><span>✧ أسئلة متنوعة</span></div><button class="enter" onclick="openExam('physics.html','امتحان الفيزياء')">ابدأ امتحان الفيزياء　←</button></article>
+<article class="exam-card"><div class="card-top"><div class="subject-icon">💰</div><span class="tag">✦ الثقافة المالية</span></div><h2>امتحان الثقافة المالية</h2><p>الامتحان الملكي الشامل في الثقافة المالية — الأسابيع من ١ إلى ٦.</p><div class="meta"><span>🎓 الصف الثاني الثانوي</span><span>☷ ٤٠ سؤالًا</span><span>🏅 ١٠٠ درجة</span></div><button class="enter" onclick="openExam('finance.html','امتحان الثقافة المالية')">ابدأ امتحان الثقافة المالية　←</button></article>
 </section>
-<section class="cards" aria-label="المواد المتاحة">
-  <article class="exam-card">
-    <div class="symbol">⚛️</div>
-    <h2>امتحان الفيزياء</h2>
-    <p>الامتحان الشامل في الفيزياء — الأسابيع من ٥ إلى ١٢، للصف الثاني الثانوي.</p>
-    <div class="meta"><span>الصف الثاني الثانوي</span><span>الترم الأول</span><span>اختبار تفاعلي</span></div>
-    <button class="open" onclick="openExam('physics.html','امتحان الفيزياء')">دخول امتحان الفيزياء ←</button>
-  </article>
-  <article class="exam-card">
-    <div class="symbol">💰</div>
-    <h2>امتحان الثقافة المالية</h2>
-    <p>الامتحان الملكي الشامل في الثقافة المالية — الأسابيع من ١ إلى ٦.</p>
-    <div class="meta"><span>الصف الثاني الثانوي</span><span>٤٠ سؤالًا</span><span>١٠٠ درجة</span></div>
-    <button class="open" onclick="openExam('finance.html','امتحان الثقافة المالية')">دخول امتحان الثقافة المالية ←</button>
-  </article>
-</section>
-<p class="note">كل امتحان يعمل بملفه الأصلي دون تعديل على الأسئلة أو الوقت أو نظام التصحيح أو الإعدادات.</p>
-<footer>© المنصة الملكية — بوابة الامتحانات</footer>
-</main>
-<section id="viewer" aria-label="نافذة الامتحان">
-  <div class="viewerbar"><button class="back" onclick="closeExam()">← العودة للمواد</button><strong id="examTitle">الامتحان</strong><span style="width:105px"></span></div>
-  <iframe id="examFrame" title="صفحة الامتحان"></iframe>
-</section>
+<div class="features"><span><b>🛡️</b> امتحانات موثوقة</span><span><b>⚡</b> تجربة سلسة وسريعة</span><span><b>⭐</b> مستقبلك يبدأ من هنا</span></div>
+</main><footer id="footer">© المنصة الملكية — بوابة الامتحانات</footer>
+<section id="examView"><div class="exambar"><strong id="examTitle">الامتحان</strong><button class="back" onclick="closeExam()">↩ العودة للبوابة</button></div><iframe id="examFrame" title="صفحة الامتحان"></iframe></section>
 <script>
-function openExam(file,title){
-  document.getElementById('examTitle').textContent=title;
-  document.getElementById('examFrame').src=file;
-  document.getElementById('home').style.display='none';
-  document.getElementById('viewer').style.display='block';
-  document.body.style.overflow='hidden';
-}
-function closeExam(){
-  document.getElementById('viewer').style.display='none';
-  document.getElementById('home').style.display='block';
-  document.getElementById('examFrame').src='about:blank';
-  document.body.style.overflow='';
-}
-</script>
-</body>
-</html>
+function openExam(file,title){document.getElementById('examTitle').textContent=title;document.getElementById('examFrame').src=file;document.getElementById('examView').style.display='block';document.body.style.overflow='hidden'}
+function closeExam(){document.getElementById('examFrame').src='about:blank';document.getElementById('examView').style.display='none';document.body.style.overflow='';}
+</script></body></html>
