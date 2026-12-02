@@ -43,6 +43,52 @@ background:linear-gradient(145deg,rgba(20,38,72,.92),rgba(7,15,32,.92));box-shad
 <main id="home" class="wrap">
 <section class="hero" aria-label="واجهة البوابة الملكية"><img src="hero-royal.png" alt="تصميم ملكي ذهبي وأزرق للبوابة التعليمية"><div class="hero-caption"><p>رحلتك نحو التفوق تبدأ باختيارك ✨</p></div></section>
 <section class="intro"><div class="eyebrow">✦ اختبر مستواك بثقة ✦</div><h1>اختر امتحانك وابدأ التحدي</h1><p>تجربة امتحان مميزة، سهلة وسريعة — وكل امتحان يعمل بنظامه الأصلي.</p></section>
+
+<style>
+/* Royal cinematic film showcase */
+.film-section{position:relative;margin:34px auto 38px;padding:clamp(18px,3vw,30px);
+ border:1px solid rgba(255,218,135,.48);border-radius:30px;
+ background:linear-gradient(145deg,rgba(18,34,67,.96),rgba(5,11,27,.98));
+ box-shadow:0 28px 85px #000b,0 0 42px rgba(255,198,75,.12),inset 0 1px 0 #fff3;
+ overflow:hidden;isolation:isolate}
+.film-section:before{content:"";position:absolute;inset:-2px;z-index:-1;pointer-events:none;
+ background:radial-gradient(ellipse at 50% 0%,rgba(255,211,112,.18),transparent 58%)}
+.film-heading{text-align:center;margin:0 auto 20px}
+.film-kicker{display:inline-block;color:#ffe3a0;border:1px solid #ffda7766;background:#ffca4c12;
+ border-radius:30px;padding:6px 16px;font-size:12px;font-weight:800;letter-spacing:.5px}
+.film-heading h2{margin:10px 0 5px;font-size:clamp(25px,4vw,38px);font-weight:900;
+ background:linear-gradient(90deg,#fff4ce,#ffca4e,#fff0b0);background-clip:text;
+ -webkit-background-clip:text;color:transparent}
+.film-heading p{margin:0;color:#b7c2d9;font-size:14px}
+.film-frame{position:relative;width:100%;max-width:1040px;margin:auto;padding:7px;
+ border-radius:23px;background:linear-gradient(135deg,#fff0b8,#b8892b 35%,#ffda87 65%,#78521c);
+ box-shadow:0 18px 55px #0009,0 0 32px #ffc64b26}
+.film-frame:after{content:"";position:absolute;inset:1px;border-radius:20px;border:1px solid #fff8;pointer-events:none}
+.film-frame iframe{display:block;width:100%;height:clamp(520px,67vw,700px);border:0;
+ border-radius:17px;background:#070d20}
+.film-footnote{text-align:center;color:#d7c99f;font-size:12px;margin:13px 0 0}
+@media(max-width:760px){.film-section{margin:24px auto 30px;padding:15px;border-radius:23px}
+ .film-frame{padding:4px;border-radius:17px}.film-frame iframe{height:610px;border-radius:13px}}
+@media(prefers-reduced-motion:reduce){.film-section *{scroll-behavior:auto}}
+</style>
+<section class="film-section" id="royalFilm" aria-labelledby="filmTitle">
+  <div class="film-heading">
+    <span class="film-kicker">✦ تجربة سينمائية ملكية ✦</span>
+    <h2 id="filmTitle">شاهد فيلم البوابة الملكية</h2>
+    <p>لحظات من الفخامة والتحفيز... قبل أن تبدأ التحدي</p>
+  </div>
+  <div class="film-frame">
+    <iframe
+      src="فيلم البوابة الملكية للامتحانات.html"
+      title="فيلم البوابة الملكية للامتحانات"
+      loading="lazy"
+      allow="autoplay; fullscreen"
+      allowfullscreen>
+    </iframe>
+  </div>
+  <p class="film-footnote">اضغط «ابدأ الفيلم» داخل المشغّل للاستمتاع بالتجربة كاملة ♛</p>
+</section>
+
 <section class="cards" id="exams">
 <article class="exam-card"><div class="card-top"><div class="subject-icon">⚛️</div><span class="tag">✦ الترم الأول</span></div><h2>امتحان الفيزياء</h2><p>الامتحان الشامل في الفيزياء — الأسابيع من ٥ إلى ١٢، للصف الثاني الثانوي.</p><div class="meta"><span>🎓 الصف الثاني الثانوي</span><span>☷ اختبار تفاعلي</span><span>✧ أسئلة متنوعة</span></div><button class="enter" onclick="openExam('physics.html','امتحان الفيزياء')">ابدأ امتحان الفيزياء　←</button></article>
 <article class="exam-card"><div class="card-top"><div class="subject-icon">💰</div><span class="tag">✦ الثقافة المالية</span></div><h2>امتحان الثقافة المالية</h2><p>الامتحان الملكي الشامل في الثقافة المالية — الأسابيع من ١ إلى ٦.</p><div class="meta"><span>🎓 الصف الثاني الثانوي</span><span>☷ ٤٠ سؤالًا</span><span>🏅 ١٠٠ درجة</span></div><button class="enter" onclick="openExam('finance.html','امتحان الثقافة المالية')">ابدأ امتحان الثقافة المالية　←</button></article>
