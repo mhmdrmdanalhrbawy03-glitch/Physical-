@@ -47,16 +47,52 @@ textarea{width:100%;min-height:110px;padding:12px;border-radius:14px;border:1px 
 .big{font-size:64px;font-weight:900;color:var(--gold);line-height:1.1}
 .ft{text-align:center;color:var(--mu);font-size:13px;margin:20px 0}
 .hide{display:none}
+:root{--bg:#060a1c;--bg2:#16226b;--card:rgba(255,255,255,.06);--bd:rgba(245,196,81,.32)}
+body{background:radial-gradient(900px 500px at 85% -5%,rgba(245,196,81,.16),transparent 60%),radial-gradient(700px 500px at 0% 30%,rgba(90,110,255,.22),transparent 60%),radial-gradient(800px 600px at 100% 100%,rgba(46,204,143,.12),transparent 60%),var(--bg);background-attachment:fixed}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.45;background-image:radial-gradient(rgba(245,196,81,.35) 1px,transparent 1.5px);background-size:34px 34px;-webkit-mask-image:linear-gradient(#000,transparent 70%);mask-image:linear-gradient(#000,transparent 70%)}
+.w{position:relative;z-index:1}
+.card{background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.03)) padding-box,linear-gradient(135deg,var(--gold),rgba(245,196,81,.05) 45%,var(--gold2)) border-box;border:1.5px solid transparent;border-radius:26px;box-shadow:0 18px 50px rgba(0,0,0,.3)}
+#s0{padding:34px 20px;position:relative;overflow:hidden}
+#s0::before{content:"";position:absolute;inset:-50% -20% auto;height:340px;background:conic-gradient(from 0deg,transparent,rgba(245,196,81,.22),transparent 30%);animation:rot 12s linear infinite;pointer-events:none}
+@keyframes rot{to{transform:rotate(360deg)}}
+.emb{width:112px;height:112px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;font-size:52px;position:relative;background:radial-gradient(circle,rgba(245,196,81,.35),transparent 70%);border:2px solid var(--gold);box-shadow:0 0 40px rgba(245,196,81,.45),inset 0 0 20px rgba(245,196,81,.3);animation:fl 3s ease-in-out infinite}
+.emb::after{content:"";position:absolute;inset:-12px;border-radius:50%;border:1px dashed var(--gold);animation:rot 20s linear infinite}
+@keyframes fl{50%{transform:translateY(-6px)}}
+.eb{letter-spacing:3px;color:var(--gold);font-weight:700;font-size:14px;position:relative}
+h1{font-size:clamp(32px,8vw,58px);line-height:1.3;background:linear-gradient(90deg,#f5c451,#fff3c4,#f5c451,#fff3c4);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 6s linear infinite}
+@keyframes sh{to{background-position:-300% 0}}
+.sp{background:linear-gradient(135deg,rgba(245,196,81,.25),rgba(245,196,81,.06));padding:8px 26px;font-size:17px;box-shadow:0 0 24px rgba(245,196,81,.2);position:relative}
+.info span{background:rgba(245,196,81,.1);border-radius:14px;padding:8px 16px;font-weight:700}
+button{border-radius:99px;box-shadow:0 6px 20px rgba(245,196,81,.25);transition:.2s}
+button:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(245,196,81,.4)}
+button.g{box-shadow:none;background:rgba(255,255,255,.05)}
+#go{font-size:21px;padding:16px 48px;animation:pu 2s infinite}
+@keyframes pu{0%{box-shadow:0 0 0 0 rgba(245,196,81,.55)}70%{box-shadow:0 0 0 16px rgba(245,196,81,0)}}
+.top{border-radius:22px;border-width:1.5px}
+#tm{width:80px;height:80px;border-radius:50%;display:grid;place-items:center;font-size:17px;background:radial-gradient(closest-side,var(--bg) 82%,transparent 84%),conic-gradient(var(--rc,var(--gold)) calc(var(--p,100)*1%),rgba(255,255,255,.12) 0)}
+#tm.low{--rc:var(--no)}
+.bar{height:10px}.bar i{box-shadow:0 0 14px var(--gold)}
+#qc .q{font-size:21px;padding-right:14px;border-right:5px solid var(--gold);margin:8px 0 16px}
+.tag{display:inline-block;background:rgba(245,196,81,.14);border-radius:99px;padding:0 14px}
+.opt{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:18px;transition:.2s;font-size:16px}
+button.opt:hover{transform:translateX(-4px);border-color:var(--gold)}
+.opt .lt{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:900;background:rgba(245,196,81,.15);color:var(--gold);border:1px solid var(--bd)}
+.opt.s .lt{background:var(--gold);color:#1a1400}
+.opt.s{box-shadow:0 0 22px rgba(245,196,81,.3)}
+.nav b{border-radius:50%;transition:.15s}.nav b:hover{transform:scale(1.12)}
+.big{font-size:84px;text-shadow:0 0 40px rgba(245,196,81,.5)}
+.ex{border-radius:14px}
 </style>
 </head>
 <body>
 <div class="w">
 
 <div id="s0" class="card c">
-<div class="crown">👑</div>
+<div class="emb">👑</div>
+<div class="eb">✦ اختبار المحترفين ✦</div>
 <h1>الامتحان الملكي الشامل</h1>
 <div class="mu">الثقافة المالية – الصف الثاني الثانوي (بكالوريا) – الأسابيع 1 إلى 6</div>
-<div class="sp">برعاية: محمد رمضان الحرباوي</div>
+<div class="sp">برعاية وتطوير: محمد رمضان الحرباوي</div>
 <div class="info"><span>⏱ 170 دقيقة</span><span>📝 40 سؤال</span><span>🏆 100 درجة</span><span>🧠 مستوى متقدم</span></div>
 <input type="text" id="nm" placeholder="اكتب اسمك لبدء الامتحان">
 <div class="mu" style="font-size:14px">36 سؤال اختيار/صح وخطأ (2.5 درجة للسؤال) + 4 أسئلة مقالية (2.5 درجة لكل سؤال، تقيّم نفسك بالإجابة النموذجية). الوقت يبدأ فور الضغط على «ابدأ».</div>
@@ -72,7 +108,11 @@ textarea{width:100%;min-height:110px;padding:12px;border-radius:14px;border:1px 
 
 <div id="s2" class="hide"></div>
 
-<div class="ft">تم إعداده برعاية محمد رمضان الحرباوي</div>
+<div class="ft">
+      <div style="font-weight:900;color:var(--gold);font-size:15px">المنصة برعاية وتطوير محمد رمضان الحرباوي</div>
+      <div style="margin-top:5px">تواصل معنا: <a href="tel:01500492203" style="color:var(--gold);text-decoration:none;direction:ltr;display:inline-block">01500492203</a></div>
+      <div style="margin-top:5px"><a href="https://wa.me/201500492203" target="_blank" rel="noopener" style="color:var(--mu)">راسلنا عبر واتساب</a></div>
+    </div>
 </div>
 
 <script>
@@ -126,13 +166,13 @@ function show(i){['s0','s1','s2'].forEach(function(s){$(s).classList.toggle('hid
 $('go').onclick=function(){name=$('nm').value.trim();if(!name){$('nm').focus();return}
  show('s1');render();iv=setInterval(tick,1000)};
 function tick(){left--;var m=Math.floor(left/60),s=left%60;$('tm').textContent=m+':'+(s<10?'0':'')+s;
- $('tm').className=left<600?'low':'';if(left<=0){finish(true)}}
+ $('tm').className=left<600?'low':'';$('tm').style.setProperty('--p',left/102);if(left<=0){finish(true)}}
 function render(){var q=Q[cur];
  $('wk').textContent='الأسبوع '+q[0]+(q[1]=='e'?' • مقالي':q[1]=='t'?' • صح أم خطأ':' • اختيار من متعدد');
  $('pg').textContent='سؤال '+(cur+1)+' من '+Q.length;
  var h='<div class="q">'+(cur+1)+'. '+q[2]+'</div>';
  if(q[1]=='e'){h+='<textarea id="ta" placeholder="اكتب إجابتك هنا..." oninput="A[cur]=this.value">'+(A[cur]||'')+'</textarea>'}
- else q[3].forEach(function(o,i){h+='<button class="opt'+(A[cur]===i?' s':'')+'" onclick="pick('+i+')">'+o+'</button>'});
+ else q[3].forEach(function(o,i){h+='<button class="opt'+(A[cur]===i?' s':'')+'" onclick="pick('+i+')"><i class="lt">'+'أبجد'.charAt(i)+'</i><span>'+o+'</span></button>'});
  h+='<div class="row"><button class="g" onclick="FL[cur]=!FL[cur];render()">'+(FL[cur]?'🚩 إلغاء التعليم':'🏳 علّم للمراجعة')+'</button><button class="g" onclick="go(-1)" '+(cur?'':'disabled')+'>السابق</button><button onclick="go(1)" '+(cur<Q.length-1?'':'disabled')+'>التالي</button></div>';
  $('qc').innerHTML=h;nav()}
 function pick(i){A[cur]=i;render()}
@@ -147,7 +187,7 @@ function finish(auto){if(done)return;done=true;clearInterval(iv);
  Q.forEach(function(q,i){if(q[1]!='e'){mc++;WT[q[0]]=(WT[q[0]]||0)+1;if(A[i]===q[4]){sc++;W[q[0]]=(W[q[0]]||0)+1}}});var wb='';for(var k=1;k<=6;k++){wb+='<span>الأسبوع '+k+': '+(W[k]||0)+'/'+(WT[k]||0)+'</span>'}
  var pts=PT=sc*2.5,used=Math.round((10200-Math.max(left,0))/60);
  var g=pts>=90?'ممتاز 🏆':pts>=75?'جيد جدًا 🌟':pts>=60?'جيد 👍':pts>=50?'مقبول':'يحتاج مذاكرة أكتر 📚';
- h+='<div class="card c"><div class="crown">🏅</div><div class="mu">'+name+(auto?' • انتهى الوقت':'')+'</div><div class="big"><span id="tot">'+pts+'</span> / 100</div><div>الأسئلة الموضوعية: '+sc+' من '+mc+' • التقدير: <b>'+g+'</b></div><div class="mu">الزمن المستغرق: '+used+' دقيقة • الأسئلة المقالية (10 درجات) تقيّم نفسك فيها من الإجابات النموذجية</div><div class="sp">برعاية: محمد رمضان الحرباوي</div><div class="info">'+wb+'</div><div class="sc"><button onclick="document.getElementById(\'eq\').scrollIntoView({behavior:\'smooth\'})">إجابات المقالي ↓</button><button class="g" onclick="document.getElementById(\'s2\').classList.toggle(\'wo\')">الأخطاء فقط</button></div></div>';
+ h+='<div class="card c"><div class="crown">🏅</div><div class="mu">'+name+(auto?' • انتهى الوقت':'')+'</div><div class="big"><span id="tot">'+pts+'</span> / 100</div><div>الأسئلة الموضوعية: '+sc+' من '+mc+' • التقدير: <b>'+g+'</b></div><div class="mu">الزمن المستغرق: '+used+' دقيقة • الأسئلة المقالية (10 درجات) تقيّم نفسك فيها من الإجابات النموذجية</div><div class="sp">برعاية وتطوير: محمد رمضان الحرباوي</div><div class="info">'+wb+'</div><div class="sc"><button onclick="document.getElementById(\'eq\').scrollIntoView({behavior:\'smooth\'})">إجابات المقالي ↓</button><button class="g" onclick="document.getElementById(\'s2\').classList.toggle(\'wo\')">الأخطاء فقط</button></div></div>';
  Q.forEach(function(q,i){h+='<div class="card'+(q[1]!='e'&&A[i]===q[4]?' okc':'')+'"'+(i==36?' id="eq"':'')+'><div class="tag">الأسبوع '+q[0]+'</div><div class="q">'+(i+1)+'. '+q[2]+'</div>';
   if(q[1]=='e'){h+='<div class="ex"><b>إجابتك:</b> '+(A[i]?String(A[i]).replace(/</g,'&lt;'):'—')+'</div><div class="ex" style="border-color:var(--ok)"><b>الإجابة النموذجية:</b> '+q[5]+'</div><div class="mu c">قيّم إجابتك بنفسك:</div><div class="sc"><button class="g" onclick="es('+i+',2.5)">✔ كاملة</button><button class="g" onclick="es('+i+',1.25)">◐ جزئية</button><button class="g" onclick="es('+i+',0)">✘ ناقصة</button></div><div class="mu c" id="es'+i+'"></div>'}
   else{q[3].forEach(function(o,j){var c=j==q[4]?'ok':(A[i]===j?'no':'');h+='<div class="opt '+c+'">'+(j==q[4]?'✔ ':A[i]===j?'✘ ':'')+o+'</div>'});

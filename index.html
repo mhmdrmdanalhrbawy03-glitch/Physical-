@@ -26,6 +26,20 @@ body:after{filter:blur(1px);transform:translateY(25px);opacity:.22;animation:dri
 </style></head>
 <body>
 <header class="topbar"><div class="brand"><span class="crown">♛</span><div>الامتحانات الملكية<small>بوابتك الإلكترونية للتميز</small></div></div><nav class="navlinks"><a href="#home">الرئيسية</a><a href="#exams">عن المنصة</a><a href="#footer">تواصل معنا</a></nav><div class="topnote"><span>🏆</span> بالتوفيق .. دائمًا</div></header>
+<style>
+.contact-panel{margin:26px auto 22px;padding:26px;border:1px solid rgba(255,220,135,.3);border-radius:24px;
+background:linear-gradient(145deg,rgba(20,38,72,.92),rgba(7,15,32,.92));box-shadow:0 18px 55px #0006;text-align:center}
+.contact-panel h2{margin:0 0 7px;color:#ffe3a0;font-size:25px;font-weight:900}
+.contact-panel p{margin:0 0 17px;color:#b7c2d9;font-size:14px}
+.contact-number{display:inline-flex;align-items:center;gap:10px;direction:ltr;padding:12px 20px;border:1px solid #ffda7780;border-radius:15px;background:#ffca4c12;color:#ffe3a0;font-weight:900;font-size:20px;text-decoration:none}
+.contact-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:15px}
+.contact-actions a{padding:10px 18px;border-radius:30px;text-decoration:none;font-weight:800;font-size:13px}
+.contact-call{background:linear-gradient(100deg,#ffe8a4,#ffc64b);color:#211707}
+.contact-wa{border:1px solid #ffd66e77;color:#ffe3a0;background:#ffffff08}
+.site-footer{text-align:center;color:#9aa8c2;font-size:12px;padding:18px 10px 30px;border-top:1px solid #ffda7726}
+.site-footer strong{display:block;color:#ffe3a0;font-size:14px;margin-bottom:5px}
+@media(max-width:560px){.contact-panel{padding:21px 14px}.contact-number{font-size:18px}}
+</style>
 <main id="home" class="wrap">
 <section class="hero" aria-label="واجهة البوابة الملكية"><img src="hero-royal.png" alt="تصميم ملكي ذهبي وأزرق للبوابة التعليمية"><div class="hero-caption"><p>رحلتك نحو التفوق تبدأ باختيارك ✨</p></div></section>
 <section class="intro"><div class="eyebrow">✦ اختبر مستواك بثقة ✦</div><h1>اختر امتحانك وابدأ التحدي</h1><p>تجربة امتحان مميزة، سهلة وسريعة — وكل امتحان يعمل بنظامه الأصلي.</p></section>
@@ -34,7 +48,20 @@ body:after{filter:blur(1px);transform:translateY(25px);opacity:.22;animation:dri
 <article class="exam-card"><div class="card-top"><div class="subject-icon">💰</div><span class="tag">✦ الثقافة المالية</span></div><h2>امتحان الثقافة المالية</h2><p>الامتحان الملكي الشامل في الثقافة المالية — الأسابيع من ١ إلى ٦.</p><div class="meta"><span>🎓 الصف الثاني الثانوي</span><span>☷ ٤٠ سؤالًا</span><span>🏅 ١٠٠ درجة</span></div><button class="enter" onclick="openExam('finance.html','امتحان الثقافة المالية')">ابدأ امتحان الثقافة المالية　←</button></article>
 </section>
 <div class="features"><span><b>🛡️</b> امتحانات موثوقة</span><span><b>⚡</b> تجربة سلسة وسريعة</span><span><b>⭐</b> مستقبلك يبدأ من هنا</span></div>
-</main><footer id="footer">© المنصة الملكية — بوابة الامتحانات</footer>
+</main>
+<section class="contact-panel" id="footer" aria-labelledby="contactTitle">
+  <h2 id="contactTitle">تواصل معنا</h2>
+  <p>يسعدنا استقبال استفساراتكم وملاحظاتكم حول المنصة والامتحانات.</p>
+  <a class="contact-number" href="tel:01500492203">☎ 01500492203</a>
+  <div class="contact-actions">
+    <a class="contact-call" href="tel:01500492203">اتصل بنا</a>
+    <a class="contact-wa" href="https://wa.me/201500492203" target="_blank" rel="noopener">تواصل عبر واتساب</a>
+  </div>
+</section>
+<footer class="site-footer">
+  <strong>المنصة برعاية وتطوير محمد رمضان الحرباوي</strong>
+  © جميع الحقوق محفوظة — المنصة الملكية للامتحانات
+</footer>
 <section id="examView"><div class="exambar"><strong id="examTitle">الامتحان</strong><button class="back" onclick="closeExam()">↩ العودة للبوابة</button></div><iframe id="examFrame" title="صفحة الامتحان"></iframe></section>
 <script>
 function openExam(file,title){document.getElementById('examTitle').textContent=title;document.getElementById('examFrame').src=file;document.getElementById('examView').style.display='block';document.body.style.overflow='hidden'}
