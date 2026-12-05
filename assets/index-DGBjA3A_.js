@@ -34633,6 +34633,10 @@ function __PRIVATE_queryWithAddedFilter(e, t) {
 	const n = e.filters.concat([t]);
 	return new __PRIVATE_QueryImpl(e.path, e.collectionGroup, e.explicitOrderBy.slice(), n, e.limit, e.limitType, e.startAt, e.endAt);
 }
+function __PRIVATE_queryWithAddedOrderBy(e, t) {
+	const n = e.explicitOrderBy.concat([t]);
+	return new __PRIVATE_QueryImpl(e.path, e.collectionGroup, n, e.filters.slice(), e.limit, e.limitType, e.startAt, e.endAt);
+}
 function __PRIVATE_queryWithLimit(e, t, n) {
 	return new __PRIVATE_QueryImpl(e.path, e.collectionGroup, e.explicitOrderBy.slice(), e.filters.slice(), t, n, e.startAt, e.endAt);
 }
@@ -41249,6 +41253,83 @@ function __PRIVATE_normalizeCollectionPath(e) {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
+/**
+* @beta
+* @internal
+*
+* The RealtimePipeline class provides a flexible and expressive framework for building complex data
+* transformation and query pipelines that can be used with Firestore's real-time and offline capabilities.
+*
+* A RealtimePipeline takes data sources, such as Firestore collections or collection groups, and applies
+* a series of stages that are chained together. Each stage takes the output from the previous stage
+* (or the data source) and produces an output for the next stage (or as the final output of the
+* pipeline).
+*
+* Expressions can be used within each stage to filter and transform data through the stage.
+*
+* NOTE: Both the initial and subsequent snapshots for RealtimePipeline take the consideration of the SDK's cache.
+* They might include results that have not been synchronized with the server yet, and wait for subsequent snapshots
+* to reflect the latest server state, this is the same as classic Firestore {@link Query}.
+* This behavior is different from the {@link Pipeline} class, which does not take the consideration of the SDK's cache.
+*
+* Usage Examples:
+*
+* ```typescript
+* const db: Firestore; // Assumes a valid firestore instance.
+*
+* // Example 1: Listen to books published after 1980
+* const unsubscribe = onRealtimePipelineSnapshot(db.realtimePipeline()
+*     .collection("books")
+*     .where(field("published").gt(1980)),
+*     (snapshot) => {
+*       // Handle the snapshot
+*     }
+* );
+* ```
+*/
+var __PRIVATE_RealtimePipeline = class __PRIVATE_RealtimePipeline {
+	/**
+	* @internal
+	* @private
+	* @param _db
+	* @param userDataReader
+	* @param _userDataWriter
+	* @param _documentReferenceFactory
+	* @param stages
+	*/
+	constructor(e, t, n, r) {
+		this._db = e, this.userDataReader = t, this._userDataWriter = n, this.stages = r;
+	}
+	/**
+	* Reads user data for each expression in the expressionMap.
+	* @param name Name of the calling function. Used for error messages when invalid user data is encountered.
+	* @param expressionMap
+	* @return the expressionMap argument.
+	* @private
+	* @internal
+	*/ Ci(e, t) {
+		const n = this.userDataReader.createContext(3, e);
+		return __PRIVATE_isUserData(t) ? t._readUserData(n) : Array.isArray(t) ? t.forEach(((e) => e._readUserData(n))) : t.forEach(((e) => e._readUserData(n))), t;
+	}
+	where(e) {
+		const t = this.stages.map(((e) => e));
+		return this.Ci("where", e), t.push(new f(e, {})), new __PRIVATE_RealtimePipeline(this._db, this.userDataReader, this._userDataWriter, t);
+	}
+	limit(e) {
+		const t = this.stages.map(((e) => e));
+		return t.push(new x(e, {})), new __PRIVATE_RealtimePipeline(this._db, this.userDataReader, this._userDataWriter, t);
+	}
+	sort(e, ...t) {
+		const n = this.stages.map(((e) => e));
+		return "orderings" in e ? n.push(new M(this.Ci("sort", e.orderings), {})) : n.push(new M(this.Ci("sort", [e, ...t]), {})), new __PRIVATE_RealtimePipeline(this._db, this.userDataReader, this._userDataWriter, n);
+	}
+	/**
+	* @internal
+	* @private
+	*/ Fi(e) {
+		return { pipeline: { stages: this.stages.map(((t) => t._toProto(e))) } };
+	}
+};
 // Copyright 2024 Google LLC* @license
 var CorePipeline = class {
 	constructor(e, t, n) {
@@ -42723,6 +42804,24 @@ function __PRIVATE_canonifyTargetOrPipeline(e) {
 }
 function __PRIVATE_targetOrPipelineEqual(e, t) {
 	return e instanceof CorePipeline && t instanceof CorePipeline ? __PRIVATE_pipelineEq(e, t) : !(e instanceof CorePipeline && !(t instanceof CorePipeline) || !(e instanceof CorePipeline) && t instanceof CorePipeline) && __PRIVATE_targetEquals(e, t);
+}
+function __PRIVATE_toCorePipeline(e, t) {
+	const n = function __PRIVATE_rewriteStages(e) {
+		let t = false;
+		const n = [];
+		for (const r of e) if (r instanceof M) if (t = true, r.orderings.some(((e) => e.expr instanceof Field && e.expr.fieldName === Fe))) n.push(r);
+		else {
+			const e = r.orderings.map(((e) => e));
+			e.push(l(Fe).ascending()), n.push(new M(e, {}));
+		}
+		else r instanceof x ? (t || (n.push(new M([l(Fe).ascending()], {})), t = true), n.push(r)) : n.push(r);
+		return t || n.push(new M([l(Fe).ascending()], {})), n;
+	}(e.stages);
+	if (e.userDataReader) {
+		const t = e.userDataReader.createContext(3, "toCorePipeline");
+		n.forEach(((e) => e._readUserData(t)));
+	}
+	return new CorePipeline(e.userDataReader.serializer, n, t);
 }
 /**
 * @license
@@ -47169,6 +47268,21 @@ function __PRIVATE_firestoreClientGetDocumentViaSnapshotListener(e, t, n = {}) {
 		return __PRIVATE_eventManagerListen(e, _);
 	}(await __PRIVATE_getEventManager(e), e.asyncQueue, t, n, r))), r.promise;
 }
+function __PRIVATE_firestoreClientGetDocumentsViaSnapshotListener(e, t, n = {}) {
+	const r = new __PRIVATE_Deferred();
+	return e.asyncQueue.enqueueAndForget((async () => function __PRIVATE_executeQueryViaSnapshotListener(e, t, n, r, i) {
+		const s = new __PRIVATE_AsyncObserver({
+			next: (n) => {
+				s.Bu(), t.enqueueAndForget((() => __PRIVATE_eventManagerUnlisten(e, _))), n.fromCache && "server" === r.source ? i.reject(new J(K.UNAVAILABLE, "Failed to get documents from server. (However, these documents may exist in the local cache. Run again without setting source to \"server\" to retrieve the cached documents.)")) : i.resolve(n);
+			},
+			error: (e) => i.reject(e)
+		}), _ = new __PRIVATE_QueryListener(n instanceof __PRIVATE_RealtimePipeline ? __PRIVATE_toCorePipeline(n) : n, s, {
+			includeMetadataChanges: true,
+			waitForSyncWhenOnline: true
+		});
+		return __PRIVATE_eventManagerListen(e, _);
+	}(await __PRIVATE_getEventManager(e), e.asyncQueue, t, n, r))), r.promise;
+}
 function __PRIVATE_firestoreClientWrite(e, t) {
 	const n = new __PRIVATE_Deferred();
 	return e.asyncQueue.enqueueAndForget((async () => __PRIVATE_syncEngineWrite(await __PRIVATE_getSyncEngine(e), t, n))), n.promise;
@@ -48141,6 +48255,48 @@ function query(e, t, ...n) {
 		return "and" === this.type ? "and" : "or";
 	}
 };
+/**
+* A `QueryOrderByConstraint` is used to sort the set of documents returned by a
+* Firestore query. `QueryOrderByConstraint`s are created by invoking
+* {@link orderBy} and can then be passed to {@link (query:1)} to create a new query
+* instance that also contains this `QueryOrderByConstraint`.
+*
+* Note: Documents that do not contain the orderBy field will not be present in
+* the query result.
+*/ var QueryOrderByConstraint = class QueryOrderByConstraint extends QueryConstraint {
+	/**
+	* @internal
+	*/
+	constructor(e, t) {
+		super(), this._field = e, this._direction = t, this.type = "orderBy";
+	}
+	static _create(e, t) {
+		return new QueryOrderByConstraint(e, t);
+	}
+	_apply(e) {
+		const t = function __PRIVATE_newQueryOrderBy(e, t, n) {
+			if (null !== e.startAt) throw new J(K.INVALID_ARGUMENT, "Invalid query. You must not call startAt() or startAfter() before calling orderBy().");
+			if (null !== e.endAt) throw new J(K.INVALID_ARGUMENT, "Invalid query. You must not call endAt() or endBefore() before calling orderBy().");
+			return new OrderBy(t, n);
+		}(e._query, this._field, this._direction);
+		return new Query(e.firestore, e.converter, __PRIVATE_queryWithAddedOrderBy(e._query, t));
+	}
+};
+/**
+* Creates a {@link QueryOrderByConstraint} that sorts the query result by the
+* specified field, optionally in descending order instead of ascending.
+*
+* Note: Documents that do not contain the specified field will not be present
+* in the query result.
+*
+* @param fieldPath - The field to sort by.
+* @param directionStr - Optional direction to sort by ('asc' or 'desc'). If
+* not specified, order will be ascending.
+* @returns The created {@link QueryOrderByConstraint}.
+*/ function orderBy(e, t = "asc") {
+	const n = t, r = X$1("orderBy", e);
+	return QueryOrderByConstraint._create(r, n);
+}
 function __PRIVATE_parseDocumentIdValue(e, t, n) {
 	if ("string" == typeof (n = getModularInstance(n))) {
 		if ("" === n) throw new J(K.INVALID_ARGUMENT, "Invalid query. When querying with documentId(), you must provide a valid document ID, but it was an empty string.");
@@ -48403,6 +48559,11 @@ function __PRIVATE_validateReference(e, t) {
 	e = ua(e, ta);
 	const t = ua(e.firestore, fa);
 	return __PRIVATE_firestoreClientGetDocumentViaSnapshotListener(ha(t), e._key, { source: "server" }).then(((n) => __PRIVATE_convertToDocSnapshot(t, e, n)));
+}
+function getDocs(e) {
+	e = ua(e, Query);
+	const t = ua(e.firestore, fa), n = ha(t), r = new pa(t);
+	return __PRIVATE_validateHasExplicitOrderByForLimitToLast(e._query), __PRIVATE_firestoreClientGetDocumentsViaSnapshotListener(n, e._query).then(((n) => new QuerySnapshot(t, r, e, n)));
 }
 function setDoc(e, t, n) {
 	e = ua(e, ta);
@@ -49770,6 +49931,26 @@ var Megaphone = createLucideIcon("megaphone", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Menu = createLucideIcon("menu", [
+	["path", {
+		d: "M4 5h16",
+		key: "1tepv9"
+	}],
+	["path", {
+		d: "M4 12h16",
+		key: "1lakjw"
+	}],
+	["path", {
+		d: "M4 19h16",
+		key: "1djgab"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var MessageCircle = createLucideIcon("message-circle", [["path", {
 	d: "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
 	key: "1sd12s"
@@ -50457,6 +50638,7 @@ var DEFAULT_PORTAL_SETTINGS = {
 	footerAttribution: "المنصة برعاية وتطوير محمد رمضان الحرباوي",
 	supportPhone: "01500492203",
 	showFaqSection: true,
+	useCustomFaqsOnly: false,
 	showHistorySection: true,
 	showFilmButton: true,
 	allowRegistration: true,
@@ -51303,6 +51485,7 @@ function validatePortalSettingsInput(input) {
 			footerAttribution,
 			supportPhone,
 			showFaqSection: input.showFaqSection ?? true,
+			useCustomFaqsOnly: Boolean(input.useCustomFaqsOnly),
 			showHistorySection: input.showHistorySection ?? true,
 			showFilmButton: input.showFilmButton ?? true,
 			allowRegistration: input.allowRegistration ?? true,
@@ -51324,12 +51507,24 @@ function validateSubjectOverrideInput(input) {
 	const totalMarks = Number(input.totalMarks);
 	const isLocked = Boolean(input.isLocked);
 	const lockReason = (input.lockReason ?? "").trim().slice(0, 280);
+	const requiresAccessCode = Boolean(input.requiresAccessCode);
+	const accessCode = (input.accessCode ?? "").trim().slice(0, 64);
+	const existingHash = (input.accessCodeHash ?? "").trim().slice(0, 128);
+	const maxAttempts = Math.max(0, Math.floor(Number(input.maxAttempts ?? 0) || 0));
+	const antiCopyEnabled = input.antiCopyEnabled ?? true;
+	const tabSwitchLimit = Math.max(0, Math.min(50, Math.floor(Number(input.tabSwitchLimit ?? 3) || 0)));
+	const shuffleQuestions = Boolean(input.shuffleQuestions);
+	const shuffleOptions = Boolean(input.shuffleOptions);
+	const rawPassing = input.passingPercentage === void 0 ? 50 : Number(input.passingPercentage);
+	const passingPercentage = Number.isFinite(rawPassing) ? Math.max(0, Math.min(100, Math.round(rawPassing))) : 50;
+	const showResultsImmediately = input.showResultsImmediately ?? true;
 	if (title.length < BLUEPRINT_LIMITS.title.min) errors.push("اسم المادة يجب أن لا يقل عن حرفين.");
 	if (subtitle.length < BLUEPRINT_LIMITS.subtitle.min) errors.push("وصف المادة يجب أن لا يقل عن حرفين.");
 	if (grade.length < BLUEPRINT_LIMITS.grade.min) errors.push("الصف الدراسي مطلوب (حرفان على الأقل).");
 	if (scopeLabel.length < BLUEPRINT_LIMITS.scopeLabel.min) errors.push("نطاق المنهج مطلوب.");
 	if (!Number.isFinite(durationMinutes) || durationMinutes < BLUEPRINT_LIMITS.durationMinutes.min || durationMinutes > BLUEPRINT_LIMITS.durationMinutes.max) errors.push("مدة المادة يجب أن تكون بين 1 و 360 دقيقة.");
 	if (!Number.isFinite(totalMarks) || totalMarks < BLUEPRINT_LIMITS.totalMarks.min || totalMarks > BLUEPRINT_LIMITS.totalMarks.max) errors.push("الدرجة الكلية يجب أن تكون بين 1 و 1000.");
+	if (requiresAccessCode && accessCode.length < 2 && !existingHash) errors.push("عند تفعيل كود الدخول، يرجى كتابة كود سري لا يقل عن حرفين.");
 	const units = input.units.map((u) => u.trim().slice(0, 160)).filter((u) => u.length > 0).slice(0, BLUEPRINT_LIMITS.maxUnits);
 	const questions = sanitizeQuestionsList(input.questions, input.subjectId, units);
 	if (questions.some((q) => q.prompt.length < 2 && !(q.promptImageUrl ?? "").trim())) errors.push("يوجد سؤال فارغ؛ يرجى إدخال نص السؤال أو إرفاق صورة على الأقل.");
@@ -51349,6 +51544,15 @@ function validateSubjectOverrideInput(input) {
 			isHidden: Boolean(input.isHidden),
 			isLocked,
 			lockReason,
+			requiresAccessCode,
+			accessCodeHash: requiresAccessCode ? existingHash : "",
+			maxAttempts,
+			antiCopyEnabled,
+			tabSwitchLimit,
+			shuffleQuestions,
+			shuffleOptions,
+			passingPercentage,
+			showResultsImmediately,
 			units,
 			questions
 		}
@@ -51374,6 +51578,15 @@ function mergeCatalogWithOverrides(baseCatalog, overrides, includeHidden = false
 			totalMarks: ov.totalMarks,
 			isLocked: Boolean(ov.isLocked),
 			lockReason: ov.lockReason ?? "",
+			requiresAccessCode: Boolean(ov.requiresAccessCode),
+			accessCodeHash: ov.accessCodeHash ?? "",
+			maxAttempts: Math.max(0, Number(ov.maxAttempts ?? 0)),
+			antiCopyEnabled: ov.antiCopyEnabled ?? true,
+			tabSwitchLimit: Math.max(0, Number(ov.tabSwitchLimit ?? 3)),
+			shuffleQuestions: Boolean(ov.shuffleQuestions),
+			shuffleOptions: Boolean(ov.shuffleOptions),
+			passingPercentage: ov.passingPercentage ?? 50,
+			showResultsImmediately: ov.showResultsImmediately ?? true,
 			units: ov.units.length > 0 ? ov.units : subject.units,
 			questions: ov.questions
 		});
@@ -51406,6 +51619,16 @@ function computeRemainingAttempts(params) {
 		effectiveLimit
 	};
 }
+function isolateAttemptTrackingHistory(params) {
+	if (params.isSignedIn) return params.cloudHistory;
+	return params.localHistory.filter((item) => !item.studentUid);
+}
+function findActiveInProgressAttempt(attempts, targetExamId, nowMs = Date.now()) {
+	return attempts.find((a) => (a.customExamId === targetExamId || a.subjectId === targetExamId) && a.status === "in_progress" && typeof a.endsAtMs === "number" && a.endsAtMs > nowMs) ?? null;
+}
+function countConsumedAttempts(attempts, targetExamId, excludeAttemptId) {
+	return attempts.filter((a) => (a.customExamId === targetExamId || a.subjectId === targetExamId) && (!excludeAttemptId || a.id !== excludeAttemptId)).length;
+}
 var ALLOWED_SUPPORT_CATEGORIES = [
 	"login_issue",
 	"exam_issue",
@@ -51416,6 +51639,22 @@ var ALLOWED_SUPPORT_CATEGORIES = [
 function generateValidSupportTicketId() {
 	const rand = Math.random().toString(36).slice(2, 8);
 	return `sup_${Date.now().toString(36)}_${rand}`;
+}
+function generateValidSupportMessageId() {
+	const rand = Math.random().toString(36).slice(2, 8);
+	return `msg_${Date.now().toString(36)}_${rand}`;
+}
+function validateSupportMessageInput(rawText) {
+	const text = rawText.trim().slice(0, 2e3);
+	if (text.length < 1) return {
+		valid: false,
+		error: "يرجى كتابة نص الرسالة أولاً.",
+		sanitizedText: ""
+	};
+	return {
+		valid: true,
+		sanitizedText: text
+	};
 }
 function validateSupportTicketInput(input) {
 	const errors = [];
@@ -51865,6 +52104,29 @@ async function loadCustomExamQuestions(exam) {
 async function loadStaffExamAccessCode(examId) {
 	try {
 		const snap = await getDoc(doc(db, "custom_exams", examId, "secrets", "config"));
+		if (!snap.exists()) return "";
+		return String(snap.data().accessCode ?? "");
+	} catch {
+		return "";
+	}
+}
+async function saveSubjectOverrideAccessCode(params) {
+	const { subjectId, requiresAccessCode, rawAccessCode, authorUid } = params;
+	const secretRef = doc(db, "subject_overrides", subjectId, "secrets", "config");
+	const trimmedCode = rawAccessCode.trim();
+	if (requiresAccessCode && trimmedCode.length >= 2) await setDoc(secretRef, {
+		examId: subjectId,
+		accessCode: trimmedCode,
+		updatedBy: authorUid,
+		updatedAt: serverTimestamp()
+	});
+	else if (!requiresAccessCode) try {
+		await deleteDoc(secretRef);
+	} catch {}
+}
+async function loadStaffSubjectAccessCode(subjectId) {
+	try {
+		const snap = await getDoc(doc(db, "subject_overrides", subjectId, "secrets", "config"));
 		if (!snap.exists()) return "";
 		return String(snap.data().accessCode ?? "");
 	} catch {
@@ -52347,12 +52609,31 @@ function CustomSubjectsManager({ customSubjects, customExams, userUid, onAddExam
 	const [coverUrlDraft, setCoverUrlDraft] = (0, import_react.useState)("");
 	const [busyId, setBusyId] = (0, import_react.useState)(null);
 	const [confirmDeleteId, setConfirmDeleteId] = (0, import_react.useState)(null);
+	const [confirmDeleteAll, setConfirmDeleteAll] = (0, import_react.useState)(false);
+	const [deletingAll, setDeletingAll] = (0, import_react.useState)(false);
 	const [errors, setErrors] = (0, import_react.useState)([]);
 	const [notice, setNotice] = (0, import_react.useState)(null);
 	const resetForm = () => {
 		setForm(EMPTY_SUBJECT);
 		setEditingId(null);
 		setErrors([]);
+	};
+	const handleDeleteAllCustomSubjects = async () => {
+		if (customSubjects.length === 0) return;
+		setDeletingAll(true);
+		setErrors([]);
+		setNotice(null);
+		try {
+			for (const subj of customSubjects) await deleteDoc(doc(db, "custom_subjects", subj.id));
+			setConfirmDeleteAll(false);
+			resetForm();
+			setNotice("تم حذف جميع المواد المخصصة من المكتبة بنجاح.");
+		} catch (error) {
+			const rawMsg = error instanceof Error ? error.message : String(error);
+			setErrors([`تعذّر حذف جميع المواد المخصصة. (${rawMsg})`]);
+		} finally {
+			setDeletingAll(false);
+		}
 	};
 	const uploadCoverFile = async (file) => {
 		setUploadingImg(true);
@@ -52739,13 +53020,38 @@ function CustomSubjectsManager({ customSubjects, customExams, userUid, onAddExam
 			]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "space-y-3",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
-				className: "text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-				children: [
-					"المواد المخصصة المُنشأة (",
-					customSubjects.length,
-					")"
-				]
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-wrap items-center justify-between gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
+					className: "text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+					children: [
+						"المواد المخصصة المُنشأة (",
+						customSubjects.length,
+						")"
+					]
+				}), customSubjects.length > 0 && (confirmDeleteAll ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "inline-flex items-center gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						disabled: deletingAll,
+						onClick: handleDeleteAllCustomSubjects,
+						className: "min-h-[34px] cursor-pointer rounded-lg bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60",
+						children: deletingAll ? "جارٍ الحذف..." : "تأكيد حذف كل المواد المخصصة"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: () => setConfirmDeleteAll(false),
+						className: "min-h-[34px] cursor-pointer rounded-lg border border-slate-300 px-2.5 py-1 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400",
+						children: "إلغاء"
+					})]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					onClick: () => setConfirmDeleteAll(true),
+					className: "inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+						className: "h-3.5 w-3.5",
+						"aria-hidden": "true"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حذف جميع المواد المخصصة" })]
+				}))]
 			}), customSubjects.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-[#090E1A] dark:text-slate-400",
 				children: "لم تقم بإنشاء مواد جديدة بعد. أنشئ مادة أعلاه ثم أضف بداخلها ما تشاء من الامتحانات."
@@ -53467,9 +53773,17 @@ function EssayReviewTab({ attempts, staffUid }) {
 	});
 }
 // src/utils/studentAnalytics.ts
-function buildStudentRosterSummaries(students, attempts) {
+function isExternalLaunchAttempt(attempt, customExams = []) {
+	if (customExams.length === 0) return false;
+	const targetId = attempt.customExamId || attempt.subjectId;
+	const exam = customExams.find((ex) => ex.id === targetId);
+	if (!exam) return false;
+	return (exam.sourceType === "link" || exam.sourceType === "html") && attempt.score === 0 && attempt.durationSeconds === 0;
+}
+function buildStudentRosterSummaries(students, attempts, customExams = []) {
 	const attemptsByUid = /* @__PURE__ */ new Map();
 	for (const attempt of attempts) {
+		if (attempt.status === "in_progress") continue;
 		const uid = (attempt.studentUid ?? "").trim();
 		if (!uid) continue;
 		const bucket = attemptsByUid.get(uid) ?? [];
@@ -53478,13 +53792,14 @@ function buildStudentRosterSummaries(students, attempts) {
 	}
 	const summaries = students.map((profile) => {
 		const studentAttempts = [...attemptsByUid.get(profile.uid) ?? []].sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+		const gradedAttempts = studentAttempts.filter((a) => !isExternalLaunchAttempt(a, customExams));
 		const attemptsCount = studentAttempts.length;
-		const totalPct = studentAttempts.reduce((acc, a) => acc + a.percentage, 0);
+		const totalPct = gradedAttempts.reduce((acc, a) => acc + a.percentage, 0);
 		return {
 			profile,
 			attemptsCount,
-			averagePercentage: attemptsCount > 0 ? Math.round(totalPct / attemptsCount) : 0,
-			bestPercentage: attemptsCount > 0 ? Math.max(...studentAttempts.map((a) => a.percentage)) : 0,
+			averagePercentage: gradedAttempts.length > 0 ? Math.round(totalPct / gradedAttempts.length) : 0,
+			bestPercentage: gradedAttempts.length > 0 ? Math.max(...gradedAttempts.map((a) => a.percentage)) : 0,
 			lastAttemptMs: attemptsCount > 0 ? Date.parse(studentAttempts[0].completedAt) || 0 : 0,
 			attempts: studentAttempts
 		};
@@ -53535,8 +53850,8 @@ function buildStudentsCsv(roster) {
 		r.bestPercentage
 	])].map((cols) => cols.map(escapeCsvCell).join(",")).join("\n")}`;
 }
-function buildExamAnalyticsSummary(attempts, passingPercentage = 50) {
-	const sortedAttempts = [...attempts].sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+function buildExamAnalyticsSummary(attempts, passingPercentage = 50, customExams = []) {
+	const sortedAttempts = attempts.filter((a) => a.status !== "in_progress" && !isExternalLaunchAttempt(a, customExams)).sort((a, b) => b.completedAt.localeCompare(a.completedAt));
 	const count = sortedAttempts.length;
 	if (count === 0) return {
 		attemptsCount: 0,
@@ -53949,13 +54264,15 @@ var EMPTY_FAQ_FORM = {
 	orderIndex: 1,
 	isPublished: true
 };
-function FaqManagerTab({ faqs, staffUid }) {
+function FaqManagerTab({ faqs, staffUid, portalSettings }) {
 	const [editingId, setEditingId] = (0, import_react.useState)(null);
 	const [form, setForm] = (0, import_react.useState)(EMPTY_FAQ_FORM);
 	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [confirmDeleteAll, setConfirmDeleteAll] = (0, import_react.useState)(false);
 	const [errors, setErrors] = (0, import_react.useState)([]);
 	const [notice, setNotice] = (0, import_react.useState)(null);
 	const sortedFaqs = [...faqs].sort((a, b) => a.orderIndex - b.orderIndex);
+	const useCustomOnly = Boolean(portalSettings?.useCustomFaqsOnly);
 	const handleEdit = (item) => {
 		setEditingId(item.id);
 		setForm({
@@ -54025,6 +54342,46 @@ function FaqManagerTab({ faqs, staffUid }) {
 			if (editingId === id) resetForm();
 		} catch (error) {
 			setErrors([error instanceof Error ? error.message : String(error)]);
+		}
+	};
+	const updateCustomFaqMode = async (customOnly) => {
+		const validatedSettings = validatePortalSettingsInput({
+			...portalSettings ?? DEFAULT_PORTAL_SETTINGS,
+			useCustomFaqsOnly: customOnly
+		});
+		await setDoc(doc(db, "portal_settings", "main"), {
+			...validatedSettings.sanitized,
+			updatedBy: staffUid,
+			updatedAt: serverTimestamp()
+		});
+	};
+	const handleDeleteAllFaqs = async () => {
+		setBusy(true);
+		setErrors([]);
+		setNotice(null);
+		try {
+			for (const item of faqs) await deleteDoc(doc(db, "faqs", item.id));
+			await updateCustomFaqMode(true);
+			setConfirmDeleteAll(false);
+			resetForm();
+			setNotice("تم حذف جميع الأسئلة الشائعة وإفراغ القسم بالكامل.");
+		} catch (error) {
+			setErrors([error instanceof Error ? error.message : String(error)]);
+		} finally {
+			setBusy(false);
+		}
+	};
+	const handleRestoreStarterFaqs = async () => {
+		setBusy(true);
+		setErrors([]);
+		setNotice(null);
+		try {
+			await updateCustomFaqMode(false);
+			setNotice("تمت استعادة إظهار الأسئلة الشائعة الافتراضية.");
+		} catch (error) {
+			setErrors([error instanceof Error ? error.message : String(error)]);
+		} finally {
+			setBusy(false);
 		}
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -54141,16 +54498,50 @@ function FaqManagerTab({ faqs, staffUid }) {
 			]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "space-y-3",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
-				className: "text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-				children: [
-					"الأسئلة المضافة (",
-					sortedFaqs.length,
-					")"
-				]
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-wrap items-center justify-between gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
+					className: "text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+					children: [
+						"الأسئلة المضافة (",
+						sortedFaqs.length,
+						")"
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap items-center gap-2",
+					children: [useCustomOnly && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						disabled: busy,
+						onClick: handleRestoreStarterFaqs,
+						className: "inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استعادة الأسئلة الافتراضية" })
+					}), (sortedFaqs.length > 0 || !useCustomOnly) && (confirmDeleteAll ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "inline-flex items-center gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: busy,
+							onClick: handleDeleteAllFaqs,
+							className: "min-h-[34px] cursor-pointer rounded-lg bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60",
+							children: busy ? "جارٍ الحذف..." : "تأكيد حذف جميع الأسئلة"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setConfirmDeleteAll(false),
+							className: "min-h-[34px] cursor-pointer rounded-lg border border-slate-300 px-2.5 py-1 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400",
+							children: "إلغاء"
+						})]
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => setConfirmDeleteAll(true),
+						className: "inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+							className: "h-3.5 w-3.5",
+							"aria-hidden": "true"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حذف جميع الأسئلة الشائعة" })]
+					}))]
+				})]
 			}), sortedFaqs.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "rounded-xl border border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-[#090E1A] dark:text-slate-400",
-				children: "لم تضف أسئلة شائعة مخصصة بعد (يظهر الدليل الافتراضي للطلاب حالياً)."
+				children: useCustomOnly ? "تم تفريغ الأسئلة الشائعة بالكامل ولا يظهر أي سؤال للطلاب حالياً." : "لم تضف أسئلة شائعة مخصصة بعد (يظهر الدليل الافتراضي للطلاب حالياً)."
 			}) : sortedFaqs.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-[#090E1A]",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -55139,6 +55530,18 @@ function PortalControlSettingsTab({ settings, staffUid }) {
 								className: "flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white p-3 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:bg-[#111827] dark:text-[#F1F5F9]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 									type: "checkbox",
+									checked: Boolean(form.useCustomFaqsOnly),
+									onChange: (e) => updateForm((p) => ({
+										...p,
+										useCustomFaqsOnly: e.target.checked
+									})),
+									className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إخفاء الأسئلة الشائعة الافتراضية والاكتفاء بالمضاف فقط" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white p-3 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:bg-[#111827] dark:text-[#F1F5F9]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "checkbox",
 									checked: form.showHistorySection,
 									onChange: (e) => updateForm((p) => ({
 										...p,
@@ -55271,7 +55674,7 @@ function formatArabicDate(ms) {
 		day: "numeric"
 	});
 }
-function StudentsDirectoryTab({ studentsList, allAttempts, customExams, examUnlocks, staffUid }) {
+function StudentsDirectoryTab({ studentsList, allAttempts, customExams, baseCatalog, examUnlocks, staffUid }) {
 	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
 	const [expandedUid, setExpandedUid] = (0, import_react.useState)(null);
 	const [copiedUid, setCopiedUid] = (0, import_react.useState)(null);
@@ -55280,10 +55683,16 @@ function StudentsDirectoryTab({ studentsList, allAttempts, customExams, examUnlo
 	const [unlockBusyKey, setUnlockBusyKey] = (0, import_react.useState)(null);
 	const [errorMsg, setErrorMsg] = (0, import_react.useState)(null);
 	const [noticeMsg, setNoticeMsg] = (0, import_react.useState)(null);
-	const roster = (0, import_react.useMemo)(() => buildStudentRosterSummaries(studentsList, allAttempts), [studentsList, allAttempts]);
+	const roster = (0, import_react.useMemo)(() => buildStudentRosterSummaries(studentsList, allAttempts, customExams), [
+		studentsList,
+		allAttempts,
+		customExams
+	]);
 	const filteredRoster = (0, import_react.useMemo)(() => filterStudentRoster(roster, searchQuery), [roster, searchQuery]);
+	const completedAttempts = allAttempts.filter((a) => a.status !== "in_progress");
+	const gradedAttempts = completedAttempts.filter((a) => !isExternalLaunchAttempt(a, customExams));
 	const activeStudentsCount = roster.filter((r) => r.attemptsCount > 0).length;
-	const overallAvg = allAttempts.length > 0 ? Math.round(allAttempts.reduce((acc, a) => acc + a.percentage, 0) / allAttempts.length) : 0;
+	const overallAvg = gradedAttempts.length > 0 ? Math.round(gradedAttempts.reduce((acc, a) => acc + a.percentage, 0) / gradedAttempts.length) : 0;
 	const handleCopyText = async (uid, val) => {
 		if (!val) return;
 		try {
@@ -55393,10 +55802,10 @@ function StudentsDirectoryTab({ studentsList, allAttempts, customExams, examUnlo
 						className: "rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-[#090E1A]",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "font-mono text-2xl font-bold text-[#0F172A] tabular-nums dark:text-[#F1F5F9]",
-							children: allAttempts.length
+							children: completedAttempts.length
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "mt-1 text-xs font-semibold text-slate-600 dark:text-slate-400",
-							children: "إجمالي المحاولات"
+							children: "إجمالي المحاولات المكتملة"
 						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -55477,7 +55886,7 @@ function StudentsDirectoryTab({ studentsList, allAttempts, customExams, examUnlo
 				children: filteredRoster.map((row) => {
 					const { profile, attemptsCount, averagePercentage, bestPercentage, attempts } = row;
 					const isExpanded = expandedUid === profile.uid;
-					const chosenExamId = selectedExamForUnlock[profile.uid] ?? customExams[0]?.id ?? "";
+					const chosenExamId = selectedExamForUnlock[profile.uid] ?? customExams[0]?.id ?? baseCatalog[0]?.id ?? "";
 					const unlockObj = examUnlocks.find((u) => u.examId === chosenExamId && u.studentUid === profile.uid);
 					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#090E1A]",
@@ -55592,7 +56001,7 @@ function StudentsDirectoryTab({ studentsList, allAttempts, customExams, examUnlo
 										children: profile.uid
 									})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["آخر تحديث: ", formatArabicDate(profile.updatedAtMs)] })]
 								}),
-								customExams.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								(customExams.length > 0 || baseCatalog.length > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-[#090E1A]",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 										className: "mb-2 text-xs font-bold text-[#0F172A] dark:text-[#F1F5F9]",
@@ -55600,22 +56009,36 @@ function StudentsDirectoryTab({ studentsList, allAttempts, customExams, examUnlo
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "flex flex-wrap items-center gap-2",
 										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 												value: chosenExamId,
 												onChange: (e) => setSelectedExamForUnlock((prev) => ({
 													...prev,
 													[profile.uid]: e.target.value
 												})),
 												className: "min-h-[36px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]",
-												children: customExams.map((ex) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-													value: ex.id,
-													children: [
-														ex.title,
-														" (",
-														ex.maxAttempts > 0 ? `حد ${ex.maxAttempts}` : "مفتوح",
-														")"
-													]
-												}, ex.id))
+												children: [customExams.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+													label: "الامتحانات المخصصة",
+													children: customExams.map((ex) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+														value: ex.id,
+														children: [
+															ex.title,
+															" (",
+															ex.maxAttempts > 0 ? `حد ${ex.maxAttempts}` : "مفتوح",
+															")"
+														]
+													}, ex.id))
+												}), baseCatalog.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+													label: "المواد الأساسية",
+													children: baseCatalog.map((subj) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+														value: subj.id,
+														children: [
+															subj.title,
+															" (",
+															(subj.maxAttempts ?? 0) > 0 ? `حد ${subj.maxAttempts}` : "مفتوح",
+															")"
+														]
+													}, subj.id))
+												})]
 											}),
 											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 												type: "button",
@@ -55679,53 +56102,59 @@ function StudentsDirectoryTab({ studentsList, allAttempts, customExams, examUnlo
 											] })
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", {
 											className: "divide-y divide-slate-200 dark:divide-slate-800",
-											children: attempts.map((att) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-													className: "px-3 py-2 font-semibold text-[#0F172A] dark:text-[#F1F5F9]",
-													children: att.subjectTitle
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-													className: "px-3 py-2 text-slate-500 dark:text-slate-400",
-													children: att.reviewStatus === "pending" ? "بانتظار مراجعة المقالي" : att.reviewStatus === "reviewed" ? `معتمد (${att.essayScore ?? 0} مقالي)` : "مكتمل"
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-													className: "px-3 py-2 font-mono tabular-nums text-[#0F172A] dark:text-[#F1F5F9]",
-													children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-														dir: "ltr",
-														children: [
-															att.score,
-															" / ",
-															att.maxScore
-														]
-													})
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", {
-													className: "px-3 py-2 font-mono font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
-													children: [att.percentage, "%"]
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-													className: "px-3 py-2 font-mono text-slate-500 dark:text-slate-400",
-													children: formatCountdown(att.durationSeconds)
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-													className: "px-3 py-2 text-slate-500 dark:text-slate-400",
-													children: formatArabicDate(att.completedAt)
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-													className: "px-3 py-2",
-													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-														type: "button",
-														disabled: busyAttemptId === att.id,
-														onClick: () => handleDeleteAttempt(att.id),
-														"aria-label": `حذف نتيجة ${att.subjectTitle}`,
-														className: "cursor-pointer rounded p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-500/10",
-														children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
-															className: "h-3.5 w-3.5",
-															"aria-hidden": "true"
+											children: attempts.map((att) => {
+												const isExt = isExternalLaunchAttempt(att, customExams);
+												return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+														className: "px-3 py-2 font-semibold text-[#0F172A] dark:text-[#F1F5F9]",
+														children: att.subjectTitle
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+														className: "px-3 py-2 text-slate-500 dark:text-slate-400",
+														children: isExt ? "امتحان خارجي / HTML" : att.reviewStatus === "pending" ? "بانتظار مراجعة المقالي" : att.reviewStatus === "reviewed" ? `معتمد (${att.essayScore ?? 0} مقالي)` : "مكتمل"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+														className: "px-3 py-2 font-mono tabular-nums text-[#0F172A] dark:text-[#F1F5F9]",
+														children: isExt ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "font-sans text-slate-500 dark:text-slate-400",
+															children: "تم الفتح"
+														}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+															dir: "ltr",
+															children: [
+																att.score,
+																" / ",
+																att.maxScore
+															]
+														})
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+														className: "px-3 py-2 font-mono font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
+														children: isExt ? "—" : `${att.percentage}%`
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+														className: "px-3 py-2 font-mono text-slate-500 dark:text-slate-400",
+														children: isExt ? "—" : formatCountdown(att.durationSeconds)
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+														className: "px-3 py-2 text-slate-500 dark:text-slate-400",
+														children: formatArabicDate(att.completedAt)
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+														className: "px-3 py-2",
+														children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+															type: "button",
+															disabled: busyAttemptId === att.id,
+															onClick: () => handleDeleteAttempt(att.id),
+															"aria-label": `حذف نتيجة ${att.subjectTitle}`,
+															className: "cursor-pointer rounded p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-500/10",
+															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+																className: "h-3.5 w-3.5",
+																"aria-hidden": "true"
+															})
 														})
 													})
-												})
-											] }, att.id))
+												] }, att.id);
+											})
 										})]
 									})
 								})
@@ -55750,6 +56179,16 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 	const [isHidden, setIsHidden] = (0, import_react.useState)(false);
 	const [isLocked, setIsLocked] = (0, import_react.useState)(false);
 	const [lockReason, setLockReason] = (0, import_react.useState)("");
+	const [requiresAccessCode, setRequiresAccessCode] = (0, import_react.useState)(false);
+	const [accessCode, setAccessCode] = (0, import_react.useState)("");
+	const [accessCodeHash, setAccessCodeHash] = (0, import_react.useState)("");
+	const [maxAttempts, setMaxAttempts] = (0, import_react.useState)(0);
+	const [antiCopyEnabled, setAntiCopyEnabled] = (0, import_react.useState)(true);
+	const [tabSwitchLimit, setTabSwitchLimit] = (0, import_react.useState)(3);
+	const [shuffleQuestions, setShuffleQuestions] = (0, import_react.useState)(false);
+	const [shuffleOptions, setShuffleOptions] = (0, import_react.useState)(false);
+	const [passingPercentage, setPassingPercentage] = (0, import_react.useState)(50);
+	const [showResultsImmediately, setShowResultsImmediately] = (0, import_react.useState)(true);
 	const [unitsText, setUnitsText] = (0, import_react.useState)("");
 	const [questions, setQuestions] = (0, import_react.useState)([]);
 	const [uploadingCover, setUploadingCover] = (0, import_react.useState)(false);
@@ -55758,6 +56197,7 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 	const [coverUrlDraft, setCoverUrlDraft] = (0, import_react.useState)("");
 	const [saving, setSaving] = (0, import_react.useState)(false);
 	const [confirmReset, setConfirmReset] = (0, import_react.useState)(false);
+	const [confirmDeleteSubject, setConfirmDeleteSubject] = (0, import_react.useState)(false);
 	const [isDirty, setIsDirty] = (0, import_react.useState)(false);
 	const [errors, setErrors] = (0, import_react.useState)([]);
 	const [notice, setNotice] = (0, import_react.useState)(null);
@@ -55775,9 +56215,20 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 		setIsHidden(ov?.isHidden ?? false);
 		setIsLocked(Boolean(ov?.isLocked));
 		setLockReason(ov?.lockReason ?? "");
+		setRequiresAccessCode(Boolean(ov?.requiresAccessCode));
+		setAccessCode("");
+		setAccessCodeHash(ov?.accessCodeHash ?? "");
+		setMaxAttempts(Number(ov?.maxAttempts ?? 0));
+		setAntiCopyEnabled(ov?.antiCopyEnabled ?? true);
+		setTabSwitchLimit(Number(ov?.tabSwitchLimit ?? 3));
+		setShuffleQuestions(Boolean(ov?.shuffleQuestions));
+		setShuffleOptions(Boolean(ov?.shuffleOptions));
+		setPassingPercentage(typeof ov?.passingPercentage === "number" ? ov.passingPercentage : 50);
+		setShowResultsImmediately(ov?.showResultsImmediately !== false);
 		setUnitsText((ov?.units ?? base.units).join("\n"));
 		setQuestions(ov?.questions ? ov.questions.map((q) => ({ ...q })) : base.questions.map((q) => ({ ...q })));
 		setConfirmReset(false);
+		setConfirmDeleteSubject(false);
 		if (clearFeedback) {
 			setErrors([]);
 			setNotice(null);
@@ -55789,9 +56240,17 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 			prevSelectedIdRef.current = selectedId;
 			setIsDirty(false);
 			loadSubjectIntoForm(selectedId, true);
+			if (overrides[selectedId]?.requiresAccessCode) loadStaffSubjectAccessCode(selectedId).then((plain) => {
+				if (plain && prevSelectedIdRef.current === selectedId) setAccessCode(plain);
+			});
 			return;
 		}
-		if (!isDirty) loadSubjectIntoForm(selectedId, false);
+		if (!isDirty) {
+			loadSubjectIntoForm(selectedId, false);
+			if (currentOverride?.requiresAccessCode) loadStaffSubjectAccessCode(selectedId).then((plain) => {
+				if (plain && prevSelectedIdRef.current === selectedId) setAccessCode(plain);
+			});
+		}
 	}, [selectedId, currentOverride]);
 	const parsedUnits = unitsText.split("\n").map((u) => u.trim()).filter((u) => u.length > 0);
 	const uploadCoverFile = async (file) => {
@@ -55845,6 +56304,16 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 			isHidden,
 			isLocked,
 			lockReason,
+			requiresAccessCode,
+			accessCode,
+			accessCodeHash,
+			maxAttempts,
+			antiCopyEnabled,
+			tabSwitchLimit,
+			shuffleQuestions,
+			shuffleOptions,
+			passingPercentage,
+			showResultsImmediately,
 			units: parsedUnits,
 			questions
 		});
@@ -55855,6 +56324,11 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 		setSaving(true);
 		const subjectRef = doc(db, "subject_overrides", selectedId);
 		const hasExistingOverride = Boolean(overrides[selectedId]);
+		let finalHash = validated.sanitized.accessCodeHash ?? "";
+		const trimmedCode = accessCode.trim();
+		if (validated.sanitized.requiresAccessCode) {
+			if (trimmedCode.length >= 2) finalHash = await hashExamAccessCode(selectedId, trimmedCode);
+		} else finalHash = "";
 		const payload = {
 			title: validated.sanitized.title,
 			subtitle: validated.sanitized.subtitle,
@@ -55866,6 +56340,15 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 			isHidden: validated.sanitized.isHidden,
 			isLocked: Boolean(validated.sanitized.isLocked),
 			lockReason: validated.sanitized.lockReason ?? "",
+			requiresAccessCode: Boolean(validated.sanitized.requiresAccessCode),
+			accessCodeHash: finalHash,
+			maxAttempts: Number(validated.sanitized.maxAttempts ?? 0),
+			antiCopyEnabled: validated.sanitized.antiCopyEnabled ?? true,
+			tabSwitchLimit: Number(validated.sanitized.tabSwitchLimit ?? 3),
+			shuffleQuestions: Boolean(validated.sanitized.shuffleQuestions),
+			shuffleOptions: Boolean(validated.sanitized.shuffleOptions),
+			passingPercentage: Number(validated.sanitized.passingPercentage ?? 50),
+			showResultsImmediately: validated.sanitized.showResultsImmediately !== false,
 			isActiveRecord: true,
 			units: validated.sanitized.units,
 			questions: validated.sanitized.questions,
@@ -55878,14 +56361,73 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 				subjectId: validated.sanitized.subjectId,
 				...payload
 			});
+			await saveSubjectOverrideAccessCode({
+				subjectId: selectedId,
+				requiresAccessCode: Boolean(validated.sanitized.requiresAccessCode),
+				rawAccessCode: trimmedCode,
+				authorUid: userUid
+			});
+			setAccessCodeHash(finalHash);
 			setQuestions(validated.sanitized.questions);
 			setUnitsText(validated.sanitized.units.join("\n"));
 			setIsDirty(false);
-			setNotice("تم حفظ تعديلات المادة والمحتوى والصور بنجاح.");
+			setNotice("تم حفظ تعديلات المادة وإعدادات المحاولات والأمان بنجاح.");
 		} catch (error) {
 			console.error("Subject override save failed:", error);
 			const rawMsg = error instanceof Error ? error.message : String(error);
 			setErrors([`تعذّر حفظ تعديلات المادة في قاعدة البيانات. (${rawMsg})`]);
+		} finally {
+			setSaving(false);
+		}
+	};
+	const handleDeleteFromLibrary = async () => {
+		setSaving(true);
+		setErrors([]);
+		setNotice(null);
+		const base = baseCatalog.find((s) => s.id === selectedId) ?? baseCatalog[0];
+		const subjectRef = doc(db, "subject_overrides", selectedId);
+		const hasExistingOverride = Boolean(overrides[selectedId]);
+		const payload = {
+			title: (title || base.title).trim().slice(0, 160),
+			subtitle: (subtitle || base.subtitle).trim().slice(0, 1e3),
+			grade: (grade || base.grade).trim().slice(0, 100),
+			scopeLabel: (scopeLabel || base.scopeLabel).trim().slice(0, 120),
+			imageUrl: "",
+			durationMinutes: Math.max(1, Number(durationMinutes) || base.durationMinutes),
+			totalMarks: Math.max(1, Number(totalMarks) || base.totalMarks),
+			isHidden: true,
+			isLocked: true,
+			lockReason: "تمت إزالة هذه المادة من المكتبة",
+			requiresAccessCode: false,
+			accessCodeHash: "",
+			maxAttempts: 0,
+			antiCopyEnabled: true,
+			tabSwitchLimit: 3,
+			shuffleQuestions: false,
+			shuffleOptions: false,
+			passingPercentage: 50,
+			showResultsImmediately: true,
+			isActiveRecord: true,
+			units: [],
+			questions: [],
+			updatedBy: userUid,
+			updatedAt: serverTimestamp()
+		};
+		try {
+			if (hasExistingOverride) await updateDoc(subjectRef, payload);
+			else await setDoc(subjectRef, {
+				subjectId: selectedId,
+				...payload
+			});
+			setIsHidden(true);
+			setQuestions([]);
+			setUnitsText("");
+			setConfirmDeleteSubject(false);
+			setIsDirty(false);
+			setNotice("تم حذف المادة وإزالتها من مكتبة الطلاب بنجاح.");
+		} catch (error) {
+			const rawMsg = error instanceof Error ? error.message : String(error);
+			setErrors([`تعذّر إزالة المادة من المكتبة. (${rawMsg})`]);
 		} finally {
 			setSaving(false);
 		}
@@ -55895,6 +56437,9 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 		setErrors([]);
 		setNotice(null);
 		try {
+			try {
+				await deleteDoc(doc(db, "subject_overrides", selectedId, "secrets", "config"));
+			} catch {}
 			await deleteDoc(doc(db, "subject_overrides", selectedId));
 			const base = baseCatalog.find((s) => s.id === selectedId) ?? baseCatalog[0];
 			setTitle(base.title);
@@ -55907,10 +56452,21 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 			setIsHidden(false);
 			setIsLocked(false);
 			setLockReason("");
+			setRequiresAccessCode(false);
+			setAccessCode("");
+			setAccessCodeHash("");
+			setMaxAttempts(0);
+			setAntiCopyEnabled(true);
+			setTabSwitchLimit(3);
+			setShuffleQuestions(false);
+			setShuffleOptions(false);
+			setPassingPercentage(50);
+			setShowResultsImmediately(true);
 			setUnitsText(base.units.join("\n"));
 			setQuestions(base.questions.map((q) => ({ ...q })));
 			setIsDirty(false);
 			setConfirmReset(false);
+			setConfirmDeleteSubject(false);
 			setNotice("تمت استعادة المحتوى الأصلي الافتراضي للمادة بنجاح.");
 		} catch (error) {
 			console.error("Subject reset failed:", error);
@@ -55942,10 +56498,13 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 					value: selectedId,
 					onChange: (e) => setSelectedId(e.target.value),
 					className: "min-h-[40px] rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]",
-					children: baseCatalog.map((subj) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-						value: subj.id,
-						children: [overrides[subj.id]?.title ?? subj.title, overrides[subj.id] ? " (معدّلة)" : ""]
-					}, subj.id))
+					children: baseCatalog.map((subj) => {
+						const ov = overrides[subj.id];
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+							value: subj.id,
+							children: [ov?.title ?? subj.title, ov?.isHidden ? " (محذوفة / مخفية)" : ov ? " (معدّلة)" : ""]
+						}, subj.id);
+					})
 				})]
 			})]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
@@ -56152,48 +56711,202 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 					]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "space-y-3 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-[#111827]",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex flex-wrap gap-5",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "checkbox",
-								checked: isHidden,
-								onChange: (e) => {
-									setIsDirty(true);
-									setIsHidden(e.target.checked);
-								},
-								className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إخفاء هذه المادة عن الطلاب مؤقتاً" })]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "checkbox",
-								checked: isLocked,
-								onChange: (e) => {
-									setIsDirty(true);
-									setIsLocked(e.target.checked);
-								},
-								className: "h-4 w-4 accent-rose-600"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "قفل دخول الامتحان مؤقتاً أمام جميع الطلاب" })]
-						})]
-					}), isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-						htmlFor: "ov-lock-reason",
-						className: "mb-1 block text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
-						children: "رسالة الإغلاق الظاهرة للطلاب (اختياري)"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						id: "ov-lock-reason",
-						type: "text",
-						maxLength: 280,
-						value: lockReason,
-						onChange: (e) => {
-							setIsDirty(true);
-							setLockReason(e.target.value);
-						},
-						placeholder: "مثال: الامتحان مغلق مؤقتاً حتى موعد المراجعة...",
-						className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
-					})] })]
+					className: "space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#111827]",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, {
+								className: "h-4 w-4",
+								"aria-hidden": "true"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إعدادات الحماية والأكواد والمحاولات" })]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap gap-5",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+									className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										checked: isHidden,
+										onChange: (e) => {
+											setIsDirty(true);
+											setIsHidden(e.target.checked);
+										},
+										className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إخفاء هذه المادة عن الطلاب مؤقتاً" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+									className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										checked: isLocked,
+										onChange: (e) => {
+											setIsDirty(true);
+											setIsLocked(e.target.checked);
+										},
+										className: "h-4 w-4 accent-rose-600"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "قفل دخول الامتحان مؤقتاً أمام جميع الطلاب" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+									className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										checked: requiresAccessCode,
+										onChange: (e) => {
+											setIsDirty(true);
+											setRequiresAccessCode(e.target.checked);
+										},
+										className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تفعيل كود دخول سري" })]
+								})
+							]
+						}),
+						requiresAccessCode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							htmlFor: "ov-access-code",
+							className: "mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyRound, {
+								className: "h-3.5 w-3.5 text-amber-500",
+								"aria-hidden": "true"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "كود الدخول السري للمادة (يُحفظ مشفراً للطلاب)" })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							id: "ov-access-code",
+							type: "text",
+							dir: "ltr",
+							maxLength: 64,
+							value: accessCode,
+							onChange: (e) => {
+								setIsDirty(true);
+								setAccessCode(e.target.value);
+							},
+							placeholder: "مثال: ROYAL2026",
+							className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+						})] }),
+						isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							htmlFor: "ov-lock-reason",
+							className: "mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, {
+								className: "h-3.5 w-3.5 text-rose-500",
+								"aria-hidden": "true"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "رسالة الإغلاق الظاهرة للطلاب (اختياري)" })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							id: "ov-lock-reason",
+							type: "text",
+							maxLength: 280,
+							value: lockReason,
+							onChange: (e) => {
+								setIsDirty(true);
+								setLockReason(e.target.value);
+							},
+							placeholder: "مثال: الامتحان مغلق مؤقتاً حتى موعد المراجعة...",
+							className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+						})] }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "grid grid-cols-1 gap-3 sm:grid-cols-3",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+									htmlFor: "ov-max-attempts",
+									className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
+									children: "الحد الأقصى للمحاولات (0 = مفتوح)"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									id: "ov-max-attempts",
+									type: "number",
+									min: 0,
+									max: 1e3,
+									value: maxAttempts,
+									onChange: (e) => {
+										setIsDirty(true);
+										setMaxAttempts(Math.max(0, Number(e.target.value) || 0));
+									},
+									className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+								})] }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+									htmlFor: "ov-passing-pct",
+									className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
+									children: "نسبة النجاح المطلوبة (%)"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									id: "ov-passing-pct",
+									type: "number",
+									min: 0,
+									max: 100,
+									value: passingPercentage,
+									onChange: (e) => {
+										setIsDirty(true);
+										setPassingPercentage(Math.max(0, Math.min(100, Number(e.target.value) || 0)));
+									},
+									className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+								})] }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+									htmlFor: "ov-tab-limit",
+									className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
+									children: "حد تبديل التبويبات (0 = تحذير فقط)"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									id: "ov-tab-limit",
+									type: "number",
+									min: 0,
+									max: 50,
+									value: tabSwitchLimit,
+									onChange: (e) => {
+										setIsDirty(true);
+										setTabSwitchLimit(Math.max(0, Number(e.target.value) || 0));
+									},
+									className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+								})] })
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap gap-4 pt-1",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+									className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										checked: antiCopyEnabled,
+										onChange: (e) => {
+											setIsDirty(true);
+											setAntiCopyEnabled(e.target.checked);
+										},
+										className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "منع النسخ والنقر الأيمن" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+									className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										checked: shuffleQuestions,
+										onChange: (e) => {
+											setIsDirty(true);
+											setShuffleQuestions(e.target.checked);
+										},
+										className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ترتيب الأسئلة عشوائياً" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+									className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										checked: shuffleOptions,
+										onChange: (e) => {
+											setIsDirty(true);
+											setShuffleOptions(e.target.checked);
+										},
+										className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ترتيب الاختيارات عشوائياً" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+									className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										checked: showResultsImmediately,
+										onChange: (e) => {
+											setIsDirty(true);
+											setShowResultsImmediately(e.target.checked);
+										},
+										className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إظهار نموذج الإجابة فوراً" })]
+								})
+							]
+						})
+					]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(InteractiveQuestionsBuilder, {
 					questions,
@@ -56222,31 +56935,62 @@ function SubjectContentEditor({ baseCatalog, overrides, userUid }) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex flex-wrap items-center justify-between gap-3 pt-2",
-					children: [hasOverride ? confirmReset ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "inline-flex items-center gap-2",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-wrap items-center gap-2",
+						children: [confirmDeleteSubject ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "inline-flex items-center gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								disabled: saving,
+								onClick: handleDeleteFromLibrary,
+								className: "min-h-[40px] cursor-pointer rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60",
+								children: "تأكيد حذف المادة من المكتبة"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setConfirmDeleteSubject(false),
+								className: "min-h-[40px] cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400",
+								children: "إلغاء"
+							})]
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
-							disabled: saving,
-							onClick: handleResetDefault,
-							className: "min-h-[40px] cursor-pointer rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700",
-							children: "تأكيد الاستعادة للأصل"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							onClick: () => {
+								setConfirmReset(false);
+								setConfirmDeleteSubject(true);
+							},
+							className: "inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-rose-300 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+								className: "h-3.5 w-3.5",
+								"aria-hidden": "true"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حذف المادة من المكتبة" })]
+						}), hasOverride ? confirmReset ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "inline-flex items-center gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								disabled: saving,
+								onClick: handleResetDefault,
+								className: "min-h-[40px] cursor-pointer rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-60",
+								children: "تأكيد الاستعادة للأصل"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setConfirmReset(false),
+								className: "min-h-[40px] cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400",
+								children: "إلغاء"
+							})]
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
-							onClick: () => setConfirmReset(false),
-							className: "min-h-[40px] cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400",
-							children: "إلغاء"
+							onClick: () => {
+								setConfirmDeleteSubject(false);
+								setConfirmReset(true);
+							},
+							className: "inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, {
+								className: "h-3.5 w-3.5",
+								"aria-hidden": "true"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استعادة المحتوى الافتراضي" })]
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "text-xs text-slate-500 dark:text-slate-400",
+							children: "تستخدم المحتوى الافتراضي حالياً."
 						})]
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						onClick: () => setConfirmReset(true),
-						className: "inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, {
-							className: "h-3.5 w-3.5",
-							"aria-hidden": "true"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استعادة المحتوى الافتراضي" })]
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "text-xs text-slate-500 dark:text-slate-400",
-						children: "المادة تستخدم المحتوى الافتراضي حالياً."
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "submit",
 						disabled: saving || uploadingCover || uploadingQImgs,
@@ -56271,7 +57015,7 @@ var CATEGORY_LABELS$1 = {
 };
 var STATUS_LABELS = {
 	open: {
-		label: "جديدة",
+		label: "مفتوحة",
 		cls: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
 	},
 	in_progress: {
@@ -56288,76 +57032,221 @@ function toWhatsAppDigits$2(phone) {
 	if (digits.startsWith("01") && digits.length === 11) return `2${digits}`;
 	return digits;
 }
+function formatMessageTime$1(ms) {
+	if (!ms) return "الآن";
+	try {
+		return new Date(ms).toLocaleTimeString("ar-EG", {
+			hour: "2-digit",
+			minute: "2-digit"
+		});
+	} catch {
+		return "";
+	}
+}
 function SupportTicketsAdminTab({ tickets, staffUid }) {
 	const [filterStatus, setFilterStatus] = (0, import_react.useState)("all");
-	const [query, setQuery] = (0, import_react.useState)("");
-	const [replyDrafts, setReplyDrafts] = (0, import_react.useState)({});
-	const [statusDrafts, setStatusDrafts] = (0, import_react.useState)({});
+	const [queryText, setQueryText] = (0, import_react.useState)("");
+	const [selectedId, setSelectedId] = (0, import_react.useState)("");
+	const [messages, setMessages] = (0, import_react.useState)([]);
+	const [loadingMessages, setLoadingMessages] = (0, import_react.useState)(false);
+	const [replyDraft, setReplyDraft] = (0, import_react.useState)("");
+	const [sending, setSending] = (0, import_react.useState)(false);
 	const [busyId, setBusyId] = (0, import_react.useState)(null);
+	const [bulkBusy, setBulkBusy] = (0, import_react.useState)(false);
 	const [notice, setNotice] = (0, import_react.useState)(null);
 	const [errorMsg, setErrorMsg] = (0, import_react.useState)(null);
-	const normalizedQuery = query.trim().toLowerCase();
-	const visibleTickets = tickets.filter((t) => {
+	const chatEndRef = (0, import_react.useRef)(null);
+	const normalizedQuery = queryText.trim().toLowerCase();
+	const visibleTickets = (0, import_react.useMemo)(() => tickets.filter((t) => {
 		if (filterStatus !== "all" && t.status !== filterStatus) return false;
 		if (!normalizedQuery) return true;
-		return `${t.senderName} ${t.contactPhone} ${t.senderEmail ?? ""} ${t.subject} ${t.message}`.toLowerCase().includes(normalizedQuery);
-	});
+		return `${t.senderName} ${t.contactPhone} ${t.senderEmail ?? ""} ${t.subject} ${t.message} ${t.lastMessageText ?? ""}`.toLowerCase().includes(normalizedQuery);
+	}), [
+		tickets,
+		filterStatus,
+		normalizedQuery
+	]);
+	(0, import_react.useEffect)(() => {
+		if (visibleTickets.length === 0) {
+			setSelectedId("");
+			return;
+		}
+		if (!selectedId || !visibleTickets.some((t) => t.id === selectedId)) setSelectedId(visibleTickets[0].id);
+	}, [visibleTickets, selectedId]);
+	const activeTicket = (0, import_react.useMemo)(() => tickets.find((t) => t.id === selectedId) ?? null, [tickets, selectedId]);
+	(0, import_react.useEffect)(() => {
+		if (!activeTicket) {
+			setMessages([]);
+			setLoadingMessages(false);
+			return;
+		}
+		setLoadingMessages(true);
+		const unsub = onSnapshot(query(collection(db, "support_tickets", activeTicket.id, "messages"), orderBy("createdAt", "asc")), (snap) => {
+			const items = snap.docs.map((d) => {
+				const data = d.data();
+				return {
+					id: d.id,
+					ticketId: String(data.ticketId ?? activeTicket.id),
+					senderRole: data.senderRole === "staff" ? "staff" : "visitor",
+					senderUid: String(data.senderUid ?? ""),
+					senderName: String(data.senderName ?? ""),
+					text: String(data.text ?? ""),
+					createdAtMs: typeof data.createdAt?.toMillis === "function" ? data.createdAt.toMillis() : void 0
+				};
+			});
+			setMessages(items);
+			setLoadingMessages(false);
+		}, () => {
+			setMessages([]);
+			setLoadingMessages(false);
+		});
+		return () => unsub();
+	}, [activeTicket?.id]);
+	const renderedMessages = (0, import_react.useMemo)(() => {
+		if (!activeTicket) return [];
+		const list = [];
+		if (!messages.some((m) => m.senderRole === "visitor" && m.text.trim() === activeTicket.message.trim()) && activeTicket.message.trim()) list.push({
+			id: "initial-visitor",
+			ticketId: activeTicket.id,
+			senderRole: "visitor",
+			senderUid: activeTicket.studentUid,
+			senderName: activeTicket.senderName,
+			text: activeTicket.message,
+			createdAtMs: activeTicket.createdAtMs
+		});
+		list.push(...messages);
+		if (activeTicket.adminReply && !messages.some((m) => m.senderRole === "staff" && m.text.trim() === activeTicket.adminReply?.trim())) list.push({
+			id: "legacy-staff",
+			ticketId: activeTicket.id,
+			senderRole: "staff",
+			senderUid: activeTicket.repliedBy || staffUid,
+			senderName: "إدارة المنصة",
+			text: activeTicket.adminReply,
+			createdAtMs: activeTicket.updatedAtMs
+		});
+		return list;
+	}, [
+		activeTicket,
+		messages,
+		staffUid
+	]);
+	(0, import_react.useEffect)(() => {
+		chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+	}, [activeTicket?.id, renderedMessages.length]);
 	const openCount = tickets.filter((t) => t.status === "open").length;
 	const inProgressCount = tickets.filter((t) => t.status === "in_progress").length;
 	const resolvedCount = tickets.filter((t) => t.status === "resolved").length;
-	const handleSaveReply = async (ticket) => {
-		setBusyId(ticket.id);
-		setNotice(null);
+	const deleteTicketAndMessages = async (ticketId) => {
+		const msgsSnap = await getDocs(collection(db, "support_tickets", ticketId, "messages"));
+		if (!msgsSnap.empty) for (let i = 0; i < msgsSnap.docs.length; i += 200) {
+			const batch = writeBatch(db);
+			msgsSnap.docs.slice(i, i + 200).forEach((d) => batch.delete(d.ref));
+			await batch.commit();
+		}
+		await deleteDoc(doc(db, "support_tickets", ticketId));
+	};
+	const handleSendLiveReply = async () => {
+		if (!activeTicket || sending) return;
+		const check = validateSupportMessageInput(replyDraft);
+		if (!check.valid) return;
+		setSending(true);
 		setErrorMsg(null);
-		const nextReply = (replyDrafts[ticket.id] ?? ticket.adminReply ?? "").trim();
-		const nextStatus = statusDrafts[ticket.id] ?? (nextReply && ticket.status === "open" ? "resolved" : ticket.status);
+		const textCopy = check.sanitizedText;
+		setReplyDraft("");
+		try {
+			const msgId = generateValidSupportMessageId();
+			await setDoc(doc(db, "support_tickets", activeTicket.id, "messages", msgId), {
+				ticketId: activeTicket.id,
+				senderRole: "staff",
+				senderUid: staffUid,
+				senderName: "فريق الدعم الفني",
+				text: textCopy,
+				createdAt: serverTimestamp()
+			});
+			const nextStatus = activeTicket.status === "open" ? "in_progress" : activeTicket.status;
+			await updateDoc(doc(db, "support_tickets", activeTicket.id), {
+				status: nextStatus,
+				adminReply: textCopy,
+				lastMessageText: textCopy,
+				repliedBy: staffUid,
+				updatedAt: serverTimestamp()
+			});
+		} catch (error) {
+			setReplyDraft(textCopy);
+			setErrorMsg(error instanceof Error ? error.message : String(error));
+		} finally {
+			setSending(false);
+		}
+	};
+	const handleChangeStatus = async (ticket, nextStatus) => {
+		setBusyId(ticket.id);
+		setErrorMsg(null);
+		setNotice(null);
 		try {
 			await updateDoc(doc(db, "support_tickets", ticket.id), {
 				status: nextStatus,
-				...nextReply ? {
-					adminReply: nextReply.slice(0, 2e3),
-					repliedBy: staffUid
-				} : {},
+				repliedBy: staffUid,
 				updatedAt: serverTimestamp()
 			});
-			setNotice(`تم حفظ الرد وتحديث حالة التذكرة «${ticket.subject}».`);
+			setNotice(`تم تحديث حالة المحادثة «${ticket.subject}».`);
 		} catch (error) {
 			setErrorMsg(error instanceof Error ? error.message : String(error));
 		} finally {
 			setBusyId(null);
 		}
 	};
-	const handleDelete = async (ticketId) => {
+	const handleDeleteOne = async (ticketId) => {
 		setBusyId(ticketId);
 		setNotice(null);
 		setErrorMsg(null);
 		try {
-			await deleteDoc(doc(db, "support_tickets", ticketId));
-			setNotice("تم حذف التذكرة بنجاح.");
+			await deleteTicketAndMessages(ticketId);
+			setNotice("تم حذف المحادثة ورسائلها بالكامل.");
 		} catch (error) {
 			setErrorMsg(error instanceof Error ? error.message : String(error));
 		} finally {
 			setBusyId(null);
 		}
 	};
+	const handleDeleteResolved = async () => {
+		const targets = tickets.filter((t) => t.status === "resolved");
+		if (targets.length === 0) return;
+		setBulkBusy(true);
+		setNotice(null);
+		setErrorMsg(null);
+		try {
+			for (const t of targets) await deleteTicketAndMessages(t.id);
+			setNotice(`تم حذف ${targets.length} محادثة منتهية بنجاح.`);
+		} catch (error) {
+			setErrorMsg(error instanceof Error ? error.message : String(error));
+		} finally {
+			setBulkBusy(false);
+		}
+	};
+	const handleReplyKeyDown = (e) => {
+		if (e.key === "Enter" && !e.shiftKey) {
+			e.preventDefault();
+			handleSendLiveReply();
+		}
+	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "space-y-5",
+		className: "space-y-4",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "flex flex-wrap items-center justify-between gap-3",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
 					className: "flex items-center gap-2 text-base font-bold text-[#0F172A] dark:text-[#F1F5F9]",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Headphones, { className: "h-4 w-4 text-[#1D4ED8] dark:text-[#60A5FA]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-						"صندوق رسائل الدعم الفني (",
+						"منصة الدعم الفني المباشر (",
 						tickets.length,
 						")"
 					] })]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "text-xs text-slate-500 dark:text-slate-400",
-					children: "تابع استفسارات الطلاب ومشاكل الدخول وأرسل الردود مباشرة أو عبر واتساب."
-				})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					children: "محادثة فورية متزامنة مع الطلاب المسجلين أو الرد المباشر عبر واتساب."
+				})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex flex-wrap items-center gap-2",
-					children: [
+					children: [[
 						{
 							id: "all",
 							label: `الكل (${tickets.length})`
@@ -56368,28 +57257,24 @@ function SupportTicketsAdminTab({ tickets, staffUid }) {
 						},
 						{
 							id: "in_progress",
-							label: `قيد المتابعة (${inProgressCount})`
+							label: `متابعة (${inProgressCount})`
 						},
 						{
 							id: "resolved",
-							label: `تم الحل (${resolvedCount})`
+							label: `منتهية (${resolvedCount})`
 						}
 					].map((tab) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: () => setFilterStatus(tab.id),
-						className: `cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${filterStatus === tab.id ? "border-[#1D4ED8] bg-[#1D4ED8] text-white dark:border-[#2563EB] dark:bg-[#2563EB]" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#090E1A] dark:text-slate-300"}`,
+						className: `cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${filterStatus === tab.id ? "border-[#1D4ED8] bg-[#1D4ED8] text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#090E1A] dark:text-slate-300"}`,
 						children: tab.label
-					}, tab.id))
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "relative",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "search",
-					value: query,
-					onChange: (e) => setQuery(e.target.value),
-					placeholder: "ابحث باسم الطالب أو رقم الهاتف أو الموضوع...",
-					className: "min-h-[40px] w-full rounded-xl border border-slate-300 bg-slate-50 pr-9 pl-3 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+					}, tab.id)), resolvedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						disabled: bulkBusy,
+						onClick: () => void handleDeleteResolved(),
+						className: "inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "مسح المنتهية" })]
+					})]
 				})]
 			}),
 			notice && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -56400,105 +57285,95 @@ function SupportTicketsAdminTab({ tickets, staffUid }) {
 				className: "rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300",
 				children: errorMsg
 			}),
-			visibleTickets.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			tickets.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "rounded-xl border border-slate-200 bg-slate-50 p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#090E1A] dark:text-slate-400",
-				children: "لا توجد تذاكر دعم فني مطابقة حالياً."
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "space-y-4",
-				children: visibleTickets.map((t) => {
-					const st = STATUS_LABELS[t.status] ?? STATUS_LABELS.open;
-					const currentReply = replyDrafts[t.id] ?? t.adminReply ?? "";
-					const currentStatus = statusDrafts[t.id] ?? t.status;
-					const waDigits = toWhatsAppDigits$2(t.contactPhone);
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
-						className: "space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-[#090E1A]",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex flex-wrap items-start justify-between gap-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				children: "لا توجد محادثات دعم فني حالياً."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "grid grid-cols-1 gap-4 lg:grid-cols-12",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "space-y-3 lg:col-span-4",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "relative",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "search",
+							value: queryText,
+							onChange: (e) => setQueryText(e.target.value),
+							placeholder: "بحث بالاسم أو الهاتف...",
+							className: "min-h-[38px] w-full rounded-xl border border-slate-300 bg-slate-50 pr-9 pl-3 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9]"
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "max-h-[480px] space-y-2 overflow-y-auto pl-1",
+						children: visibleTickets.map((t) => {
+							const st = STATUS_LABELS[t.status] ?? STATUS_LABELS.open;
+							const isSelected = t.id === activeTicket?.id;
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => setSelectedId(t.id),
+								className: `w-full cursor-pointer rounded-xl border p-3 text-right transition-colors ${isSelected ? "border-[#1D4ED8] bg-blue-50/70 dark:border-[#60A5FA] dark:bg-blue-950/30" : "border-slate-200 bg-slate-50 hover:bg-white dark:border-slate-800 dark:bg-[#090E1A] dark:hover:bg-[#131C31]"}`,
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "truncate text-xs font-bold text-[#0F172A] dark:text-white",
+											children: t.senderName
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: `shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold ${st.cls}`,
+											children: st.label
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "mt-1 truncate text-xs font-semibold text-slate-700 dark:text-slate-200",
+										children: t.subject
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400",
+										children: t.lastMessageText || t.message
+									})
+								]
+							}, t.id);
+						})
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "flex h-[540px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#090E1A] lg:col-span-8",
+					children: activeTicket ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-[#111827]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex flex-wrap items-center gap-2",
 									children: [
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-											children: t.senderName
+											className: "text-sm font-bold text-[#0F172A] dark:text-white",
+											children: activeTicket.senderName
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 											dir: "ltr",
-											className: "rounded bg-white px-2 py-0.5 font-mono text-xs text-slate-700 dark:bg-[#111827] dark:text-slate-300",
-											children: t.contactPhone
+											className: "rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-[#090E1A] dark:text-slate-300",
+											children: activeTicket.contactPhone
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
-											children: CATEGORY_LABELS$1[t.category] ?? t.category
+											className: "text-[11px] font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
+											children: CATEGORY_LABELS$1[activeTicket.category] ?? activeTicket.category
 										})
 									]
-								}), t.senderEmail && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									dir: "ltr",
-									className: "mt-0.5 text-right font-mono text-[11px] text-slate-500",
-									children: t.senderEmail
-								})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-center gap-2",
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: `rounded-md border px-2 py-0.5 text-[11px] font-bold ${st.cls}`,
-											children: st.label
-										}),
-										waDigits && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
-											href: `https://wa.me/${waDigits}?text=${encodeURIComponent(`مرحباً ${t.senderName}، بخصوص تذكرة الدعم (${t.subject}): `)}`,
-											target: "_blank",
-											rel: "noopener noreferrer",
-											className: "inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageCircle, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "واتساب" })]
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											type: "button",
-											disabled: busyId === t.id,
-											onClick: () => void handleDelete(t.id),
-											title: "حذف التذكرة",
-											className: "cursor-pointer rounded-lg border border-rose-300 p-1.5 text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/10",
-											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "h-3.5 w-3.5" })
-										})
-									]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "mt-0.5 truncate text-xs text-slate-600 dark:text-slate-300",
+									children: [activeTicket.subject, activeTicket.studentUid ? "" : " · (زائر غير مسجل — التواصل عبر واتساب)"]
 								})]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-[#111827]",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "text-xs font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-									children: t.subject
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-600 dark:text-slate-300",
-									children: t.message
-								})]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "grid grid-cols-1 gap-2.5 sm:grid-cols-12",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "sm:col-span-9",
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-										rows: 2,
-										maxLength: 2e3,
-										value: currentReply,
-										onChange: (e) => setReplyDrafts((prev) => ({
-											...prev,
-											[t.id]: e.target.value
-										})),
-										placeholder: "اكتب رد الدعم الفني للطالب هنا...",
-										className: "w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
-									})
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex flex-col justify-between gap-2 sm:col-span-3",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-										value: currentStatus,
-										onChange: (e) => setStatusDrafts((prev) => ({
-											...prev,
-											[t.id]: e.target.value
-										})),
-										className: "min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9]",
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-center gap-2",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+										"aria-label": "تحديث حالة المحادثة",
+										disabled: busyId === activeTicket.id,
+										value: activeTicket.status,
+										onChange: (e) => void handleChangeStatus(activeTicket, e.target.value),
+										className: "min-h-[34px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-700 dark:bg-[#090E1A] dark:text-white",
 										children: [
 											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 												value: "open",
-												children: "جديدة"
+												children: "مفتوحة"
 											}),
 											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 												value: "in_progress",
@@ -56509,18 +57384,80 @@ function SupportTicketsAdminTab({ tickets, staffUid }) {
 												children: "تم الحل"
 											})
 										]
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									}),
+									toWhatsAppDigits$2(activeTicket.contactPhone) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+										href: `https://wa.me/${toWhatsAppDigits$2(activeTicket.contactPhone)}?text=${encodeURIComponent(`مرحباً ${activeTicket.senderName}، بخصوص استفسارك (${activeTicket.subject}): `)}`,
+										target: "_blank",
+										rel: "noopener noreferrer",
+										className: "inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageCircle, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "واتساب" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										type: "button",
-										disabled: busyId === t.id,
-										onClick: () => void handleSaveReply(t),
-										className: "inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 text-xs font-bold text-white hover:bg-[#1E40AF] disabled:opacity-50 dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
-										children: [busyId === t.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { className: "h-3.5 w-3.5 animate-spin" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Send, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حفظ والرد" })]
-									})]
+										disabled: busyId === activeTicket.id,
+										onClick: () => void handleDeleteOne(activeTicket.id),
+										title: "حذف المحادثة",
+										className: "cursor-pointer rounded-lg border border-rose-300 p-1.5 text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/10",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "h-3.5 w-3.5" })
+									})
+								]
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex-1 space-y-3 overflow-y-auto p-4",
+							children: [loadingMessages ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-center py-10 text-xs text-slate-500",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "ml-2 h-4 w-4 animate-spin" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "جارٍ تحميل الرسائل..." })]
+							}) : renderedMessages.map((msg) => {
+								const isStaffMsg = msg.senderRole === "staff";
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: `flex flex-col ${isStaffMsg ? "items-start" : "items-end"}`,
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: `max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${isStaffMsg ? "rounded-tr-sm bg-[#1D4ED8] text-white" : "rounded-tl-sm border border-slate-200 bg-slate-50 text-[#0F172A] dark:border-slate-700 dark:bg-[#131C31] dark:text-[#F8FAFC]"}`,
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "mb-1 text-[10px] font-bold opacity-80",
+												children: isStaffMsg ? "رد الدعم الفني" : activeTicket.senderName
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "whitespace-pre-line",
+												children: msg.text
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: `mt-1 text-left text-[10px] ${isStaffMsg ? "text-blue-100" : "text-slate-400"}`,
+												children: formatMessageTime$1(msg.createdAtMs)
+											})
+										]
+									})
+								}, msg.id);
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { ref: chatEndRef })]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "border-t border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-[#111827]",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-end gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+									rows: 2,
+									maxLength: 2e3,
+									value: replyDraft,
+									onChange: (e) => setReplyDraft(e.target.value),
+									onKeyDown: handleReplyKeyDown,
+									placeholder: activeTicket.studentUid ? "اكتب ردك المباشر للطالب واضغط Enter..." : "اكتب ملاحظة/رداً (تظهر للتوثيق، وللزائر يفضل واتساب)...",
+									className: "flex-1 resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-white"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									disabled: sending || !replyDraft.trim(),
+									onClick: () => void handleSendLiveReply(),
+									className: "inline-flex h-[42px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-4 text-xs font-bold text-white hover:bg-[#1E40AF] disabled:opacity-50",
+									children: [sending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-3.5 w-3.5 animate-spin" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Send, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إرسال" })]
 								})]
 							})
-						]
-					}, t.id);
-				})
+						})
+					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "flex flex-1 items-center justify-center p-8 text-xs text-slate-500",
+						children: "اختر محادثة من القائمة لعرض الرسائل والرد المباشر."
+					})
+				})]
 			})
 		]
 	});
@@ -56601,6 +57538,8 @@ function AdminDashboardModal({ open, user, authReady, isOwner, isStaff, customSu
 	const [savingExam, setSavingExam] = (0, import_react.useState)(false);
 	const [confirmDeleteId, setConfirmDeleteId] = (0, import_react.useState)(null);
 	const [busyExamId, setBusyExamId] = (0, import_react.useState)(null);
+	const [bulkBusy, setBulkBusy] = (0, import_react.useState)(null);
+	const [confirmBulkAction, setConfirmBulkAction] = (0, import_react.useState)(null);
 	const pendingEssayCount = allAttempts.filter((a) => a.reviewStatus === "pending").length;
 	const openTicketsCount = supportTickets.filter((t) => t.status === "open").length;
 	(0, import_react.useEffect)(() => {
@@ -56866,6 +57805,119 @@ function AdminDashboardModal({ open, user, authReady, isOwner, isStaff, customSu
 			setBusyExamId(null);
 		}
 	};
+	const handleDeleteAllCustomExams = async () => {
+		if (!isStaff || customExams.length === 0) return;
+		setBulkBusy("exams");
+		setListNotice(null);
+		setListError(null);
+		try {
+			for (const exam of customExams) await deleteCustomExamWithChunks(exam);
+			resetExamForm();
+			setConfirmBulkAction(null);
+			setListNotice("تم حذف جميع الامتحانات المخصصة بالكامل.");
+		} catch (error) {
+			const rawMsg = error instanceof Error ? error.message : String(error);
+			setListError(`تعذّر حذف جميع الامتحانات المخصصة. (${rawMsg})`);
+		} finally {
+			setBulkBusy(null);
+		}
+	};
+	const handleClearAllLibraryContent = async () => {
+		if (!isStaff || !user) return;
+		setBulkBusy("library");
+		setListNotice(null);
+		setListError(null);
+		try {
+			for (const exam of customExams) await deleteCustomExamWithChunks(exam);
+			for (const subj of customSubjects) await deleteDoc(doc(db, "custom_subjects", subj.id));
+			for (const faq of faqs) await deleteDoc(doc(db, "faqs", faq.id));
+			const validatedSettings = validatePortalSettingsInput({
+				...portalSettings,
+				useCustomFaqsOnly: true
+			});
+			await setDoc(doc(db, "portal_settings", "main"), {
+				...validatedSettings.sanitized,
+				updatedBy: user.uid,
+				updatedAt: serverTimestamp()
+			});
+			for (const base of baseCatalog) {
+				const subjectRef = doc(db, "subject_overrides", base.id);
+				const existing = subjectOverrides[base.id];
+				try {
+					await deleteDoc(doc(db, "subject_overrides", base.id, "secrets", "config"));
+				} catch {}
+				const payload = {
+					title: (existing?.title ?? base.title).trim().slice(0, 160),
+					subtitle: (existing?.subtitle ?? base.subtitle).trim().slice(0, 1e3),
+					grade: (existing?.grade ?? base.grade).trim().slice(0, 100),
+					scopeLabel: (existing?.scopeLabel ?? base.scopeLabel).trim().slice(0, 120),
+					imageUrl: "",
+					durationMinutes: Math.max(1, Number(existing?.durationMinutes ?? base.durationMinutes)),
+					totalMarks: Math.max(1, Number(existing?.totalMarks ?? base.totalMarks)),
+					isHidden: true,
+					isLocked: true,
+					lockReason: "تم إفراغ المكتبة",
+					requiresAccessCode: false,
+					accessCodeHash: "",
+					maxAttempts: 0,
+					antiCopyEnabled: true,
+					tabSwitchLimit: 3,
+					shuffleQuestions: false,
+					shuffleOptions: false,
+					passingPercentage: 50,
+					showResultsImmediately: true,
+					isActiveRecord: true,
+					units: [],
+					questions: [],
+					updatedBy: user.uid,
+					updatedAt: serverTimestamp()
+				};
+				if (existing) await updateDoc(subjectRef, payload);
+				else await setDoc(subjectRef, {
+					subjectId: base.id,
+					...payload
+				});
+			}
+			resetExamForm();
+			setConfirmBulkAction(null);
+			setListNotice("تم حذف جميع المحتوى على المكتبة بالكامل وإخفاء المواد الافتراضية والأسئلة الشائعة.");
+		} catch (error) {
+			const rawMsg = error instanceof Error ? error.message : String(error);
+			setListError(`تعذّر إفراغ المكتبة بالكامل. (${rawMsg})`);
+		} finally {
+			setBulkBusy(null);
+		}
+	};
+	const handleRestoreDefaultLibrary = async () => {
+		if (!isStaff || !user) return;
+		setBulkBusy("restore");
+		setListNotice(null);
+		setListError(null);
+		try {
+			for (const base of baseCatalog) if (subjectOverrides[base.id]) {
+				try {
+					await deleteDoc(doc(db, "subject_overrides", base.id, "secrets", "config"));
+				} catch {}
+				await deleteDoc(doc(db, "subject_overrides", base.id));
+			}
+			const validatedSettings = validatePortalSettingsInput({
+				...portalSettings,
+				useCustomFaqsOnly: false
+			});
+			await setDoc(doc(db, "portal_settings", "main"), {
+				...validatedSettings.sanitized,
+				updatedBy: user.uid,
+				updatedAt: serverTimestamp()
+			});
+			setConfirmBulkAction(null);
+			setListNotice("تمت استعادة جميع المواد الأساسية والأسئلة الشائعة الافتراضية بنجاح.");
+		} catch (error) {
+			const rawMsg = error instanceof Error ? error.message : String(error);
+			setListError(`تعذّر استعادة المكتبة الافتراضية. (${rawMsg})`);
+		} finally {
+			setBulkBusy(null);
+		}
+	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		role: "dialog",
 		"aria-modal": "true",
@@ -57081,7 +58133,8 @@ function AdminDashboardModal({ open, user, authReady, isOwner, isStaff, customSu
 						}),
 						activeTab === "faqs" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FaqManagerTab, {
 							faqs,
-							staffUid: user.uid
+							staffUid: user.uid,
+							portalSettings
 						}),
 						activeTab === "settings" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PortalControlSettingsTab, {
 							settings: portalSettings,
@@ -57095,810 +58148,903 @@ function AdminDashboardModal({ open, user, authReady, isOwner, isStaff, customSu
 							studentsList,
 							allAttempts,
 							customExams,
+							baseCatalog,
 							examUnlocks,
 							staffUid: user.uid
 						}),
 						activeTab === "exams" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "space-y-8",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-								onSubmit: handleSaveExam,
-								className: "space-y-5 rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-[#090E1A]",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex items-center justify-between gap-3",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-											className: "flex items-center gap-2 text-base font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {
-												className: "h-4 w-4 text-[#1D4ED8] dark:text-[#60A5FA]",
-												"aria-hidden": "true"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: editingId ? "تعديل الامتحان وإعداداته" : "إنشاء امتحان جديد (تفاعلي / ملف HTML / رابط)" })]
-										}), editingId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											type: "button",
-											onClick: resetExamForm,
-											className: "cursor-pointer text-xs font-semibold text-[#1D4ED8] hover:underline dark:text-[#60A5FA]",
-											children: "إلغاء التعديل وإضافة جديد"
-										})]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "grid grid-cols-1 gap-4 sm:grid-cols-2",
-										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-												htmlFor: "exam-title",
-												className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-												children: "اسم الامتحان"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												id: "exam-title",
-												type: "text",
-												required: true,
-												maxLength: BLUEPRINT_LIMITS.title.max,
-												value: form.title,
-												onChange: (e) => setForm((p) => ({
-													...p,
-													title: e.target.value
-												})),
-												placeholder: "مثال: الاختبار الشامل الأول بالصور",
-												className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-											})] }),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-												htmlFor: "exam-grade",
-												className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-												children: "الصف الدراسي"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												id: "exam-grade",
-												type: "text",
-												required: true,
-												maxLength: BLUEPRINT_LIMITS.grade.max,
-												value: form.grade,
-												onChange: (e) => setForm((p) => ({
-													...p,
-													grade: e.target.value
-												})),
-												className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-											})] }),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "sm:col-span-2",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-													htmlFor: "exam-subtitle",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+									onSubmit: handleSaveExam,
+									className: "space-y-5 rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-[#090E1A]",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center justify-between gap-3",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+												className: "flex items-center gap-2 text-base font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {
+													className: "h-4 w-4 text-[#1D4ED8] dark:text-[#60A5FA]",
+													"aria-hidden": "true"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: editingId ? "تعديل الامتحان وإعداداته" : "إنشاء امتحان جديد (تفاعلي / ملف HTML / رابط)" })]
+											}), editingId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												onClick: resetExamForm,
+												className: "cursor-pointer text-xs font-semibold text-[#1D4ED8] hover:underline dark:text-[#60A5FA]",
+												children: "إلغاء التعديل وإضافة جديد"
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "grid grid-cols-1 gap-4 sm:grid-cols-2",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+													htmlFor: "exam-title",
 													className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-													children: "وصف الامتحان"
+													children: "اسم الامتحان"
 												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-													id: "exam-subtitle",
+													id: "exam-title",
 													type: "text",
 													required: true,
-													maxLength: BLUEPRINT_LIMITS.subtitle.max,
-													value: form.subtitle,
+													maxLength: BLUEPRINT_LIMITS.title.max,
+													value: form.title,
 													onChange: (e) => setForm((p) => ({
 														...p,
-														subtitle: e.target.value
+														title: e.target.value
 													})),
-													placeholder: "توضيح موضوعات الامتحان أو تعليمات سريعة",
+													placeholder: "مثال: الاختبار الشامل الأول بالصور",
 													className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-												})]
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-												htmlFor: "exam-scope",
-												className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-												children: "نطاق المنهج"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												id: "exam-scope",
-												type: "text",
-												required: true,
-												maxLength: BLUEPRINT_LIMITS.scopeLabel.max,
-												value: form.scopeLabel,
-												onChange: (e) => setForm((p) => ({
-													...p,
-													scopeLabel: e.target.value
-												})),
-												className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-											})] }),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-												htmlFor: "exam-track",
-												className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-												children: "القسم الأكاديمي"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-												id: "exam-track",
-												value: form.track,
-												onChange: (e) => setForm((p) => ({
-													...p,
-													track: e.target.value
-												})),
-												className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-													value: "scientific",
-													children: "العلمي والمالي"
-												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-													value: "literary",
-													children: "الأدبي واللغات"
-												})]
-											})] }),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "sm:col-span-2",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-													htmlFor: "exam-parent-subject",
+												})] }),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+													htmlFor: "exam-grade",
 													className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-													children: "المادة التابع لها الامتحان (اختياري)"
-												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-													id: "exam-parent-subject",
-													value: form.subjectId,
+													children: "الصف الدراسي"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													id: "exam-grade",
+													type: "text",
+													required: true,
+													maxLength: BLUEPRINT_LIMITS.grade.max,
+													value: form.grade,
 													onChange: (e) => setForm((p) => ({
 														...p,
-														subjectId: e.target.value
+														grade: e.target.value
+													})),
+													className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+												})] }),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "sm:col-span-2",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+														htmlFor: "exam-subtitle",
+														className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+														children: "وصف الامتحان"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+														id: "exam-subtitle",
+														type: "text",
+														required: true,
+														maxLength: BLUEPRINT_LIMITS.subtitle.max,
+														value: form.subtitle,
+														onChange: (e) => setForm((p) => ({
+															...p,
+															subtitle: e.target.value
+														})),
+														placeholder: "توضيح موضوعات الامتحان أو تعليمات سريعة",
+														className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+													})]
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+													htmlFor: "exam-scope",
+													className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+													children: "نطاق المنهج"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													id: "exam-scope",
+													type: "text",
+													required: true,
+													maxLength: BLUEPRINT_LIMITS.scopeLabel.max,
+													value: form.scopeLabel,
+													onChange: (e) => setForm((p) => ({
+														...p,
+														scopeLabel: e.target.value
+													})),
+													className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+												})] }),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+													htmlFor: "exam-track",
+													className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+													children: "القسم الأكاديمي"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+													id: "exam-track",
+													value: form.track,
+													onChange: (e) => setForm((p) => ({
+														...p,
+														track: e.target.value
 													})),
 													className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35",
-													children: [
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: "",
-															children: "امتحان مستقل (يظهر كبطاقة منفردة في الصفحة الرئيسية)"
-														}),
-														customSubjects.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-															label: "المواد المخصصة المنشأة",
-															children: customSubjects.map((subj) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-																value: subj.id,
-																children: [
-																	subj.title,
-																	" (",
-																	subj.grade,
-																	")"
-																]
-															}, subj.id))
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-															label: "المواد الأساسية بالمنصة",
-															children: baseCatalog.map((subj) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-																value: subj.id,
-																children: [
-																	subj.title,
-																	" (",
-																	subj.grade,
-																	")"
-																]
-															}, subj.id))
-														})
-													]
-												})]
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-												htmlFor: "exam-duration",
-												className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-												children: "المدة (بالدقائق)"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												id: "exam-duration",
-												type: "number",
-												min: BLUEPRINT_LIMITS.durationMinutes.min,
-												max: BLUEPRINT_LIMITS.durationMinutes.max,
-												required: true,
-												value: form.durationMinutes,
-												onChange: (e) => setForm((p) => ({
-													...p,
-													durationMinutes: Number(e.target.value)
-												})),
-												className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-											})] }),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-												htmlFor: "exam-marks",
-												className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-												children: "الدرجة الكلية"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												id: "exam-marks",
-												type: "number",
-												min: BLUEPRINT_LIMITS.totalMarks.min,
-												max: BLUEPRINT_LIMITS.totalMarks.max,
-												required: true,
-												value: form.totalMarks,
-												onChange: (e) => setForm((p) => ({
-													...p,
-													totalMarks: Number(e.target.value)
-												})),
-												className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-											})] }),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												tabIndex: 0,
-												onPaste: (e) => {
-													const items = e.clipboardData?.items;
-													if (!items) return;
-													for (const item of items) if (item.type.startsWith("image/")) {
-														const file = item.getAsFile();
-														if (file) {
-															e.preventDefault();
-															uploadCoverFile(file);
-															return;
-														}
-													}
-												},
-												onDragOver: (e) => e.preventDefault(),
-												onDrop: (e) => {
-													e.preventDefault();
-													const file = e.dataTransfer.files?.[0];
-													if (file) uploadCoverFile(file);
-												},
-												className: "sm:col-span-2 rounded-lg border border-dashed border-slate-300 bg-white p-3.5 outline-none focus:border-[#1D4ED8] dark:border-slate-700 dark:bg-[#111827] dark:focus:border-[#60A5FA]",
-												children: [
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "flex flex-wrap items-center justify-between gap-2",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-															className: "text-xs font-semibold text-slate-600 dark:text-slate-400",
-															children: "صورة غلاف للامتحان (اختياري — رفع، سحب، لصق Ctrl+V، أو رابط مباشر)"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-															className: "flex flex-wrap items-center gap-2",
-															children: [
-																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-																	type: "button",
-																	onClick: () => setCoverUrlOpen((v) => !v),
-																	className: "inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
-																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link2, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "رابط صورة" })]
-																}),
-																form.coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-																	type: "button",
-																	onClick: () => setForm((p) => ({
-																		...p,
-																		coverImageUrl: ""
-																	})),
-																	className: "inline-flex cursor-pointer items-center gap-1 rounded border border-rose-300 px-2.5 py-1 text-xs text-rose-600 dark:border-rose-500/30 dark:text-rose-400",
-																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إزالة" })]
-																}),
-																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-																	className: "inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8]/10 px-3 py-1.5 text-xs font-bold text-[#1D4ED8] hover:bg-[#1D4ED8]/20 dark:bg-[#2563EB]/20 dark:text-[#60A5FA] dark:hover:bg-[#2563EB]/30",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+														value: "scientific",
+														children: "العلمي والمالي"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+														value: "literary",
+														children: "الأدبي واللغات"
+													})]
+												})] }),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "sm:col-span-2",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+														htmlFor: "exam-parent-subject",
+														className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+														children: "المادة التابع لها الامتحان (اختياري)"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+														id: "exam-parent-subject",
+														value: form.subjectId,
+														onChange: (e) => setForm((p) => ({
+															...p,
+															subjectId: e.target.value
+														})),
+														className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: "",
+																children: "امتحان مستقل (يظهر كبطاقة منفردة في الصفحة الرئيسية)"
+															}),
+															customSubjects.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+																label: "المواد المخصصة المنشأة",
+																children: customSubjects.map((subj) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+																	value: subj.id,
 																	children: [
-																		uploadingCover ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-3.5 w-3.5 animate-spin" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ImagePlus, { className: "h-3.5 w-3.5" }),
-																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: uploadingCover ? "جارٍ الرفع..." : form.coverImageUrl ? "تغيير الصورة" : "رفع صورة للامتحان" }),
-																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-																			type: "file",
-																			accept: "image/*",
-																			disabled: uploadingCover,
-																			onChange: handleExamCoverUpload,
-																			className: "sr-only"
-																		})
-																	]
-																})
-															]
-														})]
-													}),
-													coverUrlOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "mt-2.5 flex gap-2",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "url",
-															dir: "ltr",
-															value: coverUrlDraft,
-															onChange: (e) => setCoverUrlDraft(e.target.value),
-															placeholder: "https://... أو رابط Google Drive",
-															className: "min-h-[36px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															onClick: handleApplyCoverUrl,
-															className: "cursor-pointer rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
-															children: "اعتماد"
-														})]
-													}),
-													form.coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
-														src: form.coverImageUrl,
-														alt: "غلاف الامتحان",
-														className: "mt-3 max-h-40 rounded-lg border border-slate-200 object-cover dark:border-slate-800"
-													})
-												]
-											})
-										]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#111827]",
-										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-												className: "flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, { className: "h-4 w-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إعدادات الحماية والأكواد والمحاولات" })]
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "grid grid-cols-1 gap-3 sm:grid-cols-3",
-												children: [
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-														className: "flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "checkbox",
-															checked: form.requiresAccessCode,
-															onChange: (e) => setForm((p) => ({
-																...p,
-																requiresAccessCode: e.target.checked
-															})),
-															className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تفعيل كود دخول سري" })]
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-														className: "flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "checkbox",
-															checked: form.isLocked,
-															onChange: (e) => setForm((p) => ({
-																...p,
-																isLocked: e.target.checked
-															})),
-															className: "h-4 w-4 accent-rose-600"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "قفل الامتحان افتراضياً" })]
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-														className: "flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "checkbox",
-															checked: form.antiCopyEnabled,
-															onChange: (e) => setForm((p) => ({
-																...p,
-																antiCopyEnabled: e.target.checked
-															})),
-															className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "منع النسخ والنقر الأيمن" })]
-													})
-												]
-											}),
-											form.requiresAccessCode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-												className: "mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-												children: "كود الدخول السري للامتحان (يُخزن مشفراً للطلاب ولا يراه إلا المشرف)"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												type: "text",
-												dir: "ltr",
-												maxLength: 64,
-												value: form.accessCode ?? "",
-												onChange: (e) => setForm((p) => ({
-													...p,
-													accessCode: e.target.value
-												})),
-												placeholder: "مثال: PHYS2026",
-												className: "min-h-[40px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-											})] }),
-											form.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-												className: "mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-												children: "رسالة سبب الإغلاق للطلاب (يمكنك فتح الامتحان لطالب محدد من تبويب الطلاب)"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												type: "text",
-												maxLength: 280,
-												value: form.lockReason ?? "",
-												onChange: (e) => setForm((p) => ({
-													...p,
-													lockReason: e.target.value
-												})),
-												placeholder: "مثال: الامتحان مغلق حالياً حتى موعد الحصة القادمة...",
-												className: "min-h-[40px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-											})] }),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "grid grid-cols-1 gap-3 sm:grid-cols-3",
-												children: [
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-														className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
-														children: "الحد الأقصى للمحاولات (0 = مفتوح)"
-													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-														type: "number",
-														min: 0,
-														max: 1e3,
-														value: form.maxAttempts,
-														onChange: (e) => setForm((p) => ({
-															...p,
-															maxAttempts: Math.max(0, Number(e.target.value) || 0)
-														})),
-														className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-													})] }),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-														className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
-														children: "حد تبديل التبويبات (0 = تحذير فقط)"
-													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-														type: "number",
-														min: 0,
-														max: 50,
-														value: form.tabSwitchLimit,
-														onChange: (e) => setForm((p) => ({
-															...p,
-															tabSwitchLimit: Math.max(0, Number(e.target.value) || 0)
-														})),
-														className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-													})] }),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-														className: "flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "checkbox",
-															checked: form.shuffleQuestions,
-															onChange: (e) => setForm((p) => ({
-																...p,
-																shuffleQuestions: e.target.checked
-															})),
-															className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ترتيب الأسئلة عشوائياً" })]
-													})
-												]
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "grid grid-cols-1 gap-3 sm:grid-cols-4",
-												children: [
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-														className: "flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "checkbox",
-															checked: Boolean(form.shuffleOptions),
-															onChange: (e) => setForm((p) => ({
-																...p,
-																shuffleOptions: e.target.checked
-															})),
-															className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ترتيب الاختيارات عشوائياً" })]
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-														className: "flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "checkbox",
-															checked: form.showResultsImmediately !== false,
-															onChange: (e) => setForm((p) => ({
-																...p,
-																showResultsImmediately: e.target.checked
-															})),
-															className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إظهار نموذج الإجابة فوراً" })]
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-														className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
-														children: "نسبة النجاح المطلوبة (%)"
-													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-														type: "number",
-														min: 0,
-														max: 100,
-														value: form.passingPercentage ?? 50,
-														onChange: (e) => setForm((p) => ({
-															...p,
-															passingPercentage: Math.max(0, Math.min(100, Number(e.target.value) || 0))
-														})),
-														className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-													})] }),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "grid grid-cols-2 gap-2 sm:col-span-4",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-															className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
-															children: "موعد فتح الامتحان (اختياري)"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "datetime-local",
-															dir: "ltr",
-															value: msToLocalDateTimeInput(form.availableFromMs),
-															onChange: (e) => setForm((p) => ({
-																...p,
-																availableFromMs: localDateTimeInputToMs(e.target.value)
-															})),
-															className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-														})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-															className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
-															children: "موعد إغلاق الامتحان (اختياري)"
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "datetime-local",
-															dir: "ltr",
-															value: msToLocalDateTimeInput(form.availableUntilMs),
-															onChange: (e) => setForm((p) => ({
-																...p,
-																availableUntilMs: localDateTimeInputToMs(e.target.value)
-															})),
-															className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-														})] })]
-													})
-												]
-											})
-										]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "pt-1",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "mb-2 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-											children: "نوع محتوى الامتحان"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-											className: "grid grid-cols-1 gap-2.5 sm:grid-cols-3",
-											children: [
-												{
-													id: "interactive",
-													label: "امتحان تفاعلي (اختياري / مقالي / صور)",
-													icon: ClipboardCheck
-												},
-												{
-													id: "html",
-													label: "رفع ملف HTML (بدون حد للحجم)",
-													icon: FileCode2
-												},
-												{
-													id: "link",
-													label: "رابط خارجي (URL)",
-													icon: Link2
-												}
-											].map((opt) => {
-												const Icon = opt.icon;
-												const active = form.sourceType === opt.id;
-												return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-													type: "button",
-													onClick: () => setForm((p) => ({
-														...p,
-														sourceType: opt.id
-													})),
-													className: `flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${active ? "border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#1D4ED8] dark:border-[#60A5FA] dark:bg-[#2563EB]/20 dark:text-[#60A5FA]" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#111827] dark:text-slate-400 dark:hover:bg-slate-800"}`,
-													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-														className: "h-4 w-4 shrink-0",
-														"aria-hidden": "true"
-													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: opt.label })]
-												}, opt.id);
-											})
-										})]
-									}),
-									form.sourceType === "interactive" ? loadingQuestions ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-8 text-xs text-slate-500 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-400",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin text-[#1D4ED8] dark:text-[#60A5FA]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "جارٍ تحميل أسئلة الامتحان..." })]
-									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InteractiveQuestionsBuilder, {
-										questions: form.questions ?? [],
-										onChange: (next) => setForm((p) => ({
-											...p,
-											questions: next
-										})),
-										staffUid: user.uid,
-										idPrefix: "ex",
-										onUploadingChange: setUploadingQuestionImages,
-										onSyncTotalMarks: (sum) => setForm((p) => ({
-											...p,
-											totalMarks: sum
-										}))
-									}) : form.sourceType === "link" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-										htmlFor: "exam-url",
-										className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-										children: "رابط الامتحان (https://...)"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-										id: "exam-url",
-										type: "url",
-										dir: "ltr",
-										maxLength: BLUEPRINT_LIMITS.externalUrl.max,
-										value: form.externalUrl,
-										onChange: (e) => setForm((p) => ({
-											...p,
-											externalUrl: e.target.value
-										})),
-										placeholder: "https://example.com/exam",
-										className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-									})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "space-y-3",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-[#111827]",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-												className: "text-xs text-slate-600 dark:text-slate-400",
-												children: uploadedFileName ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-													className: "font-semibold text-emerald-700 dark:text-emerald-400",
-													children: [uploadedFileName, uploadedFileSizeBytes > 0 ? ` (${formatByteSize(uploadedFileSizeBytes)})` : form.htmlContent.length > 0 ? ` (${form.htmlContent.length.toLocaleString("en-US")} حرف)` : " — ارفع ملفاً جديداً فقط إذا أردت استبداله"]
-												}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-													"اختر ملف امتحان بصيغة ",
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-														dir: "ltr",
-														children: ".html"
-													}),
-													" بدون أي حد أقصى لحجم الملف (يُقسم ويُرفع تلقائياً بالكامل)."
-												] })
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-												className: "inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
-												children: [
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, {
-														className: "h-3.5 w-3.5",
-														"aria-hidden": "true"
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "اختيار ملف HTML" }),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-														type: "file",
-														accept: ".html,.htm,text/html",
-														onChange: handleHtmlFileUpload,
-														className: "sr-only"
-													})
-												]
-											})]
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-											htmlFor: "exam-html-raw",
-											className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
-											children: "أو الصق كود HTML مباشرة"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-											id: "exam-html-raw",
-											rows: 4,
-											dir: "ltr",
-											value: form.htmlContent,
-											onChange: (e) => {
-												setHtmlTouched(true);
-												setForm((p) => ({
-													...p,
-													htmlContent: e.target.value
-												}));
-											},
-											placeholder: editingId && !htmlTouched && editingPreviousChunks > 0 ? "المحتوى محفوظ على الخادم في أجزاء؛ اتركه فارغاً للإبقاء عليه أو الصق كوداً جديداً لاستبداله." : "<!doctype html><html>...</html>",
-											className: "w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
-										})] })]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex flex-wrap items-center justify-between gap-4 pt-2",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-											className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												type: "checkbox",
-												checked: form.isPublished,
-												onChange: (e) => setForm((p) => ({
-													...p,
-													isPublished: e.target.checked
-												})),
-												className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "نشر الامتحان للطلاب فور الحفظ" })]
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											type: "submit",
-											disabled: savingExam || uploadingCover || uploadingQuestionImages || loadingQuestions,
-											className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-[#1D4ED8] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-60 dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
-											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: loadingQuestions ? "جارٍ تحميل الأسئلة..." : uploadingQuestionImages || uploadingCover ? "بانتظار اكتمال رفع الصور..." : savingExam ? uploadProgress ? `جارٍ رفع الأجزاء (${uploadProgress.done}/${uploadProgress.total})...` : "جارٍ الحفظ..." : editingId ? "حفظ التعديلات" : "حفظ وإضافة الامتحان" })
-										})]
-									}),
-									formErrors.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										role: "alert",
-										className: "rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300",
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-											className: "list-disc space-y-1 pr-4",
-											children: formErrors.map((err) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: err }, err))
-										})
-									}),
-									formNotice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-										className: "rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-medium text-emerald-700 dark:text-emerald-400",
-										children: formNotice
-									})
-								]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "space-y-3",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-										className: "text-base font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-										children: [
-											"الامتحانات المضافة عبر لوحة التحكم (",
-											customExams.length,
-											")"
-										]
-									}),
-									listError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-										role: "alert",
-										className: "rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300",
-										children: listError
-									}),
-									listNotice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-										role: "status",
-										className: "rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-400",
-										children: listNotice
-									}),
-									customExams.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#090E1A] dark:text-slate-400",
-										children: "لم تُضف امتحانات مخصصة بعد. استخدم النموذج أعلاه لإضافة امتحان تفاعلي أو رابط أو ملف HTML."
-									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "space-y-3",
-										children: customExams.map((exam) => {
-											const isBusy = busyExamId === exam.id;
-											const confirmingDelete = confirmDeleteId === exam.id;
-											const parentSubjectTitle = exam.subjectId ? customSubjects.find((s) => s.id === exam.subjectId)?.title ?? baseCatalog.find((s) => s.id === exam.subjectId)?.title ?? "" : "";
-											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-[#090E1A]",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "flex items-start gap-3",
-													children: [exam.coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
-														src: exam.coverImageUrl,
-														alt: exam.title,
-														className: "h-12 w-16 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
-													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "space-y-1",
-														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-															className: "flex flex-wrap items-center gap-2",
-															children: [
-																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-																	className: "font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-																	children: exam.title
-																}),
-																parentSubjectTitle && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-																	className: "text-[11px] font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
-																	children: ["· داخل مادة: ", parentSubjectTitle]
-																}),
-																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-																	className: "text-xs font-semibold text-slate-500 dark:text-slate-400",
-																	children: [
-																		"(",
-																		exam.sourceType === "interactive" ? `تفاعلي · ${exam.questionCount ?? 0} سؤال` : exam.sourceType === "html" ? (exam.chunkCount ?? 0) > 0 ? `ملف HTML · ${exam.chunkCount} أجزاء` : "ملف HTML" : "رابط خارجي",
+																		subj.title,
+																		" (",
+																		subj.grade,
 																		")"
 																	]
-																}),
-																exam.requiresAccessCode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-																	className: "inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400",
-																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyRound, { className: "h-3 w-3" }), "كود سري"]
-																}),
-																exam.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-																	className: "inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400",
-																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "h-3 w-3" }), "مغلق"]
-																}),
-																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-																	className: `text-xs font-semibold ${exam.isPublished ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`,
-																	children: ["· ", exam.isPublished ? "منشور" : "مسودة"]
-																})
-															]
-														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-															className: "text-xs text-slate-600 dark:text-slate-400",
-															children: [
-																exam.grade,
-																" · ",
-																exam.scopeLabel,
-																" ·",
-																" ",
-																exam.durationMinutes,
-																" دقيقة",
-																exam.maxAttempts > 0 ? ` · حد ${exam.maxAttempts} محاولة` : " · محاولات مفتوحة"
-															]
-														})]
+																}, subj.id))
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+																label: "المواد الأساسية بالمنصة",
+																children: baseCatalog.map((subj) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+																	value: subj.id,
+																	children: [
+																		subj.title,
+																		" (",
+																		subj.grade,
+																		")"
+																	]
+																}, subj.id))
+															})
+														]
 													})]
-												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "flex flex-wrap items-center gap-2",
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+													htmlFor: "exam-duration",
+													className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+													children: "المدة (بالدقائق)"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													id: "exam-duration",
+													type: "number",
+													min: BLUEPRINT_LIMITS.durationMinutes.min,
+													max: BLUEPRINT_LIMITS.durationMinutes.max,
+													required: true,
+													value: form.durationMinutes,
+													onChange: (e) => setForm((p) => ({
+														...p,
+														durationMinutes: Number(e.target.value)
+													})),
+													className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+												})] }),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+													htmlFor: "exam-marks",
+													className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+													children: "الدرجة الكلية"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													id: "exam-marks",
+													type: "number",
+													min: BLUEPRINT_LIMITS.totalMarks.min,
+													max: BLUEPRINT_LIMITS.totalMarks.max,
+													required: true,
+													value: form.totalMarks,
+													onChange: (e) => setForm((p) => ({
+														...p,
+														totalMarks: Number(e.target.value)
+													})),
+													className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+												})] }),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													tabIndex: 0,
+													onPaste: (e) => {
+														const items = e.clipboardData?.items;
+														if (!items) return;
+														for (const item of items) if (item.type.startsWith("image/")) {
+															const file = item.getAsFile();
+															if (file) {
+																e.preventDefault();
+																uploadCoverFile(file);
+																return;
+															}
+														}
+													},
+													onDragOver: (e) => e.preventDefault(),
+													onDrop: (e) => {
+														e.preventDefault();
+														const file = e.dataTransfer.files?.[0];
+														if (file) uploadCoverFile(file);
+													},
+													className: "sm:col-span-2 rounded-lg border border-dashed border-slate-300 bg-white p-3.5 outline-none focus:border-[#1D4ED8] dark:border-slate-700 dark:bg-[#111827] dark:focus:border-[#60A5FA]",
 													children: [
-														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-															type: "button",
-															onClick: () => setAnalyticsExam(exam),
-															className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-slate-100 dark:border-slate-700 dark:text-[#60A5FA] dark:hover:bg-slate-800",
-															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChartColumn, {
-																className: "h-3.5 w-3.5",
-																"aria-hidden": "true"
-															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "التحليل" })]
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "flex flex-wrap items-center justify-between gap-2",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "text-xs font-semibold text-slate-600 dark:text-slate-400",
+																children: "صورة غلاف للامتحان (اختياري — رفع، سحب، لصق Ctrl+V، أو رابط مباشر)"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																className: "flex flex-wrap items-center gap-2",
+																children: [
+																	/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																		type: "button",
+																		onClick: () => setCoverUrlOpen((v) => !v),
+																		className: "inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link2, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "رابط صورة" })]
+																	}),
+																	form.coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																		type: "button",
+																		onClick: () => setForm((p) => ({
+																			...p,
+																			coverImageUrl: ""
+																		})),
+																		className: "inline-flex cursor-pointer items-center gap-1 rounded border border-rose-300 px-2.5 py-1 text-xs text-rose-600 dark:border-rose-500/30 dark:text-rose-400",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إزالة" })]
+																	}),
+																	/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+																		className: "inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8]/10 px-3 py-1.5 text-xs font-bold text-[#1D4ED8] hover:bg-[#1D4ED8]/20 dark:bg-[#2563EB]/20 dark:text-[#60A5FA] dark:hover:bg-[#2563EB]/30",
+																		children: [
+																			uploadingCover ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-3.5 w-3.5 animate-spin" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ImagePlus, { className: "h-3.5 w-3.5" }),
+																			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: uploadingCover ? "جارٍ الرفع..." : form.coverImageUrl ? "تغيير الصورة" : "رفع صورة للامتحان" }),
+																			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																				type: "file",
+																				accept: "image/*",
+																				disabled: uploadingCover,
+																				onChange: handleExamCoverUpload,
+																				className: "sr-only"
+																			})
+																		]
+																	})
+																]
+															})]
 														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-															type: "button",
-															onClick: () => onPreviewExam(exam),
-															className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
-															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, {
-																className: "h-3.5 w-3.5",
-																"aria-hidden": "true"
-															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "معاينة" })]
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															disabled: isBusy,
-															onClick: () => handleToggleExamLock(exam),
-															className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
-															children: exam.isLocked ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LockOpen, { className: "h-3.5 w-3.5 text-emerald-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "فتح" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "h-3.5 w-3.5 text-rose-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "قفل" })] })
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															disabled: isBusy,
-															onClick: () => handleTogglePublish(exam),
-															className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
-															children: exam.isPublished ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, {
-																className: "h-3.5 w-3.5",
-																"aria-hidden": "true"
-															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إخفاء" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, {
-																className: "h-3.5 w-3.5",
-																"aria-hidden": "true"
-															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "نشر" })] })
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-															type: "button",
-															onClick: () => void handleStartEdit(exam),
-															className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
-															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
-																className: "h-3.5 w-3.5",
-																"aria-hidden": "true"
-															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تعديل" })]
-														}),
-														confirmingDelete ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-															className: "inline-flex items-center gap-1.5",
-															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-																type: "button",
-																disabled: isBusy,
-																onClick: () => handleDeleteExam(exam),
-																className: "min-h-[36px] cursor-pointer rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700",
-																children: "تأكيد الحذف"
+														coverUrlOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "mt-2.5 flex gap-2",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "url",
+																dir: "ltr",
+																value: coverUrlDraft,
+																onChange: (e) => setCoverUrlDraft(e.target.value),
+																placeholder: "https://... أو رابط Google Drive",
+																className: "min-h-[36px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
 															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 																type: "button",
-																onClick: () => setConfirmDeleteId(null),
-																className: "min-h-[36px] cursor-pointer rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800",
-																children: "إلغاء"
+																onClick: handleApplyCoverUrl,
+																className: "cursor-pointer rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
+																children: "اعتماد"
 															})]
-														}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-															type: "button",
-															onClick: () => setConfirmDeleteId(exam.id),
-															"aria-label": `حذف امتحان ${exam.title}`,
-															className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10",
-															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
-																className: "h-3.5 w-3.5",
-																"aria-hidden": "true"
-															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حذف" })]
+														}),
+														form.coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
+															src: form.coverImageUrl,
+															alt: "غلاف الامتحان",
+															className: "mt-3 max-h-40 rounded-lg border border-slate-200 object-cover dark:border-slate-800"
+														})
+													]
+												})
+											]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#111827]",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+													className: "flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, { className: "h-4 w-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إعدادات الحماية والأكواد والمحاولات" })]
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "grid grid-cols-1 gap-3 sm:grid-cols-3",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+															className: "flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "checkbox",
+																checked: form.requiresAccessCode,
+																onChange: (e) => setForm((p) => ({
+																	...p,
+																	requiresAccessCode: e.target.checked
+																})),
+																className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تفعيل كود دخول سري" })]
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+															className: "flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "checkbox",
+																checked: form.isLocked,
+																onChange: (e) => setForm((p) => ({
+																	...p,
+																	isLocked: e.target.checked
+																})),
+																className: "h-4 w-4 accent-rose-600"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "قفل الامتحان افتراضياً" })]
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+															className: "flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "checkbox",
+																checked: form.antiCopyEnabled,
+																onChange: (e) => setForm((p) => ({
+																	...p,
+																	antiCopyEnabled: e.target.checked
+																})),
+																className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "منع النسخ والنقر الأيمن" })]
+														})
+													]
+												}),
+												form.requiresAccessCode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+													className: "mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+													children: "كود الدخول السري للامتحان (يُخزن مشفراً للطلاب ولا يراه إلا المشرف)"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													type: "text",
+													dir: "ltr",
+													maxLength: 64,
+													value: form.accessCode ?? "",
+													onChange: (e) => setForm((p) => ({
+														...p,
+														accessCode: e.target.value
+													})),
+													placeholder: "مثال: PHYS2026",
+													className: "min-h-[40px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+												})] }),
+												form.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+													className: "mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+													children: "رسالة سبب الإغلاق للطلاب (يمكنك فتح الامتحان لطالب محدد من تبويب الطلاب)"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													type: "text",
+													maxLength: 280,
+													value: form.lockReason ?? "",
+													onChange: (e) => setForm((p) => ({
+														...p,
+														lockReason: e.target.value
+													})),
+													placeholder: "مثال: الامتحان مغلق حالياً حتى موعد الحصة القادمة...",
+													className: "min-h-[40px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+												})] }),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "grid grid-cols-1 gap-3 sm:grid-cols-3",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+															className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
+															children: "الحد الأقصى للمحاولات (0 = مفتوح)"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+															type: "number",
+															min: 0,
+															max: 1e3,
+															value: form.maxAttempts,
+															onChange: (e) => setForm((p) => ({
+																...p,
+																maxAttempts: Math.max(0, Number(e.target.value) || 0)
+															})),
+															className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+														})] }),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+															className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
+															children: "حد تبديل التبويبات (0 = تحذير فقط)"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+															type: "number",
+															min: 0,
+															max: 50,
+															value: form.tabSwitchLimit,
+															onChange: (e) => setForm((p) => ({
+																...p,
+																tabSwitchLimit: Math.max(0, Number(e.target.value) || 0)
+															})),
+															className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+														})] }),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+															className: "flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "checkbox",
+																checked: form.shuffleQuestions,
+																onChange: (e) => setForm((p) => ({
+																	...p,
+																	shuffleQuestions: e.target.checked
+																})),
+																className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ترتيب الأسئلة عشوائياً" })]
+														})
+													]
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "grid grid-cols-1 gap-3 sm:grid-cols-4",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+															className: "flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "checkbox",
+																checked: Boolean(form.shuffleOptions),
+																onChange: (e) => setForm((p) => ({
+																	...p,
+																	shuffleOptions: e.target.checked
+																})),
+																className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ترتيب الاختيارات عشوائياً" })]
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+															className: "flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 p-2.5 text-xs font-semibold text-[#0F172A] dark:border-slate-800 dark:text-[#F1F5F9]",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "checkbox",
+																checked: form.showResultsImmediately !== false,
+																onChange: (e) => setForm((p) => ({
+																	...p,
+																	showResultsImmediately: e.target.checked
+																})),
+																className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إظهار نموذج الإجابة فوراً" })]
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+															className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
+															children: "نسبة النجاح المطلوبة (%)"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+															type: "number",
+															min: 0,
+															max: 100,
+															value: form.passingPercentage ?? 50,
+															onChange: (e) => setForm((p) => ({
+																...p,
+																passingPercentage: Math.max(0, Math.min(100, Number(e.target.value) || 0))
+															})),
+															className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+														})] }),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "grid grid-cols-2 gap-2 sm:col-span-4",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+																className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
+																children: "موعد فتح الامتحان (اختياري)"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "datetime-local",
+																dir: "ltr",
+																value: msToLocalDateTimeInput(form.availableFromMs),
+																onChange: (e) => setForm((p) => ({
+																	...p,
+																	availableFromMs: localDateTimeInputToMs(e.target.value)
+																})),
+																className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+															})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+																className: "mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400",
+																children: "موعد إغلاق الامتحان (اختياري)"
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "datetime-local",
+																dir: "ltr",
+																value: msToLocalDateTimeInput(form.availableUntilMs),
+																onChange: (e) => setForm((p) => ({
+																	...p,
+																	availableUntilMs: localDateTimeInputToMs(e.target.value)
+																})),
+																className: "min-h-[38px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+															})] })]
+														})
+													]
+												})
+											]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "pt-1",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "mb-2 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+												children: "نوع محتوى الامتحان"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+												className: "grid grid-cols-1 gap-2.5 sm:grid-cols-3",
+												children: [
+													{
+														id: "interactive",
+														label: "امتحان تفاعلي (اختياري / مقالي / صور)",
+														icon: ClipboardCheck
+													},
+													{
+														id: "html",
+														label: "رفع ملف HTML (بدون حد للحجم)",
+														icon: FileCode2
+													},
+													{
+														id: "link",
+														label: "رابط خارجي (URL)",
+														icon: Link2
+													}
+												].map((opt) => {
+													const Icon = opt.icon;
+													const active = form.sourceType === opt.id;
+													return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+														type: "button",
+														onClick: () => setForm((p) => ({
+															...p,
+															sourceType: opt.id
+														})),
+														className: `flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${active ? "border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#1D4ED8] dark:border-[#60A5FA] dark:bg-[#2563EB]/20 dark:text-[#60A5FA]" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#111827] dark:text-slate-400 dark:hover:bg-slate-800"}`,
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+															className: "h-4 w-4 shrink-0",
+															"aria-hidden": "true"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: opt.label })]
+													}, opt.id);
+												})
+											})]
+										}),
+										form.sourceType === "interactive" ? loadingQuestions ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-8 text-xs text-slate-500 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-400",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin text-[#1D4ED8] dark:text-[#60A5FA]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "جارٍ تحميل أسئلة الامتحان..." })]
+										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InteractiveQuestionsBuilder, {
+											questions: form.questions ?? [],
+											onChange: (next) => setForm((p) => ({
+												...p,
+												questions: next
+											})),
+											staffUid: user.uid,
+											idPrefix: "ex",
+											onUploadingChange: setUploadingQuestionImages,
+											onSyncTotalMarks: (sum) => setForm((p) => ({
+												...p,
+												totalMarks: sum
+											}))
+										}) : form.sourceType === "link" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+											htmlFor: "exam-url",
+											className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+											children: "رابط الامتحان (https://...)"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											id: "exam-url",
+											type: "url",
+											dir: "ltr",
+											maxLength: BLUEPRINT_LIMITS.externalUrl.max,
+											value: form.externalUrl,
+											onChange: (e) => setForm((p) => ({
+												...p,
+												externalUrl: e.target.value
+											})),
+											placeholder: "https://example.com/exam",
+											className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+										})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "space-y-3",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-[#111827]",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+													className: "text-xs text-slate-600 dark:text-slate-400",
+													children: uploadedFileName ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+														className: "font-semibold text-emerald-700 dark:text-emerald-400",
+														children: [uploadedFileName, uploadedFileSizeBytes > 0 ? ` (${formatByteSize(uploadedFileSizeBytes)})` : form.htmlContent.length > 0 ? ` (${form.htmlContent.length.toLocaleString("en-US")} حرف)` : " — ارفع ملفاً جديداً فقط إذا أردت استبداله"]
+													}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+														"اختر ملف امتحان بصيغة ",
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															dir: "ltr",
+															children: ".html"
+														}),
+														" بدون أي حد أقصى لحجم الملف (يُقسم ويُرفع تلقائياً بالكامل)."
+													] })
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+													className: "inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, {
+															className: "h-3.5 w-3.5",
+															"aria-hidden": "true"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "اختيار ملف HTML" }),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+															type: "file",
+															accept: ".html,.htm,text/html",
+															onChange: handleHtmlFileUpload,
+															className: "sr-only"
 														})
 													]
 												})]
-											}, exam.id);
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+												htmlFor: "exam-html-raw",
+												className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300",
+												children: "أو الصق كود HTML مباشرة"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+												id: "exam-html-raw",
+												rows: 4,
+												dir: "ltr",
+												value: form.htmlContent,
+												onChange: (e) => {
+													setHtmlTouched(true);
+													setForm((p) => ({
+														...p,
+														htmlContent: e.target.value
+													}));
+												},
+												placeholder: editingId && !htmlTouched && editingPreviousChunks > 0 ? "المحتوى محفوظ على الخادم في أجزاء؛ اتركه فارغاً للإبقاء عليه أو الصق كوداً جديداً لاستبداله." : "<!doctype html><html>...</html>",
+												className: "w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/35 focus:outline-none dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/35"
+											})] })]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex flex-wrap items-center justify-between gap-4 pt-2",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+												className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													type: "checkbox",
+													checked: form.isPublished,
+													onChange: (e) => setForm((p) => ({
+														...p,
+														isPublished: e.target.checked
+													})),
+													className: "h-4 w-4 accent-[#1D4ED8] dark:accent-[#3B82F6]"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "نشر الامتحان للطلاب فور الحفظ" })]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "submit",
+												disabled: savingExam || uploadingCover || uploadingQuestionImages || loadingQuestions,
+												className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-[#1D4ED8] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-60 dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
+												children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: loadingQuestions ? "جارٍ تحميل الأسئلة..." : uploadingQuestionImages || uploadingCover ? "بانتظار اكتمال رفع الصور..." : savingExam ? uploadProgress ? `جارٍ رفع الأجزاء (${uploadProgress.done}/${uploadProgress.total})...` : "جارٍ الحفظ..." : editingId ? "حفظ التعديلات" : "حفظ وإضافة الامتحان" })
+											})]
+										}),
+										formErrors.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											role: "alert",
+											className: "rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300",
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+												className: "list-disc space-y-1 pr-4",
+												children: formErrors.map((err) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: err }, err))
+											})
+										}),
+										formNotice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-medium text-emerald-700 dark:text-emerald-400",
+											children: formNotice
 										})
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "space-y-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-4 dark:bg-rose-950/15",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex flex-wrap items-center justify-between gap-3",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+											className: "text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+											children: "إدارة وإفراغ محتوى المكتبة بالكامل"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-xs text-slate-600 dark:text-slate-400",
+											children: "حذف جميع الامتحانات والمواد المخصصة وإخفاء المواد الافتراضية والأسئلة الشائعة لبناء مكتبة جديدة من الصفر."
+										})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex flex-wrap items-center gap-2",
+											children: [
+												customExams.length > 0 && (confirmBulkAction === "exams" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "inline-flex items-center gap-1.5",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+														type: "button",
+														disabled: bulkBusy !== null,
+														onClick: handleDeleteAllCustomExams,
+														className: "min-h-[36px] cursor-pointer rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60",
+														children: bulkBusy === "exams" ? "جارٍ الحذف..." : "تأكيد حذف الامتحانات"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+														type: "button",
+														onClick: () => setConfirmBulkAction(null),
+														className: "min-h-[36px] cursor-pointer rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400",
+														children: "إلغاء"
+													})]
+												}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+													type: "button",
+													disabled: bulkBusy !== null,
+													onClick: () => setConfirmBulkAction("exams"),
+													className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:bg-[#111827] dark:text-rose-300 dark:hover:bg-rose-500/10",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+														className: "h-3.5 w-3.5",
+														"aria-hidden": "true"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حذف جميع الامتحانات المخصصة" })]
+												})),
+												confirmBulkAction === "library" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "inline-flex items-center gap-1.5",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+														type: "button",
+														disabled: bulkBusy !== null,
+														onClick: handleClearAllLibraryContent,
+														className: "min-h-[36px] cursor-pointer rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-60",
+														children: bulkBusy === "library" ? "جارٍ الإفراغ..." : "تأكيد حذف كل محتوى المكتبة"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+														type: "button",
+														onClick: () => setConfirmBulkAction(null),
+														className: "min-h-[36px] cursor-pointer rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400",
+														children: "إلغاء"
+													})]
+												}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+													type: "button",
+													disabled: bulkBusy !== null,
+													onClick: () => setConfirmBulkAction("library"),
+													className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+														className: "h-3.5 w-3.5",
+														"aria-hidden": "true"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حذف جميع المحتوى على المكتبة" })]
+												}),
+												confirmBulkAction === "restore" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "inline-flex items-center gap-1.5",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+														type: "button",
+														disabled: bulkBusy !== null,
+														onClick: handleRestoreDefaultLibrary,
+														className: "min-h-[36px] cursor-pointer rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-60",
+														children: bulkBusy === "restore" ? "جارٍ الاستعادة..." : "تأكيد الاستعادة"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+														type: "button",
+														onClick: () => setConfirmBulkAction(null),
+														className: "min-h-[36px] cursor-pointer rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400",
+														children: "إلغاء"
+													})]
+												}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+													type: "button",
+													disabled: bulkBusy !== null,
+													onClick: () => setConfirmBulkAction("restore"),
+													className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-slate-800",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, {
+														className: "h-3.5 w-3.5",
+														"aria-hidden": "true"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استعادة المواد الافتراضية" })]
+												})
+											]
+										})]
 									})
-								]
-							})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "space-y-3",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+											className: "text-base font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+											children: [
+												"الامتحانات المضافة عبر لوحة التحكم (",
+												customExams.length,
+												")"
+											]
+										}),
+										listError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											role: "alert",
+											className: "rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300",
+											children: listError
+										}),
+										listNotice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											role: "status",
+											className: "rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-400",
+											children: listNotice
+										}),
+										customExams.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#090E1A] dark:text-slate-400",
+											children: "لم تُضف امتحانات مخصصة بعد. استخدم النموذج أعلاه لإضافة امتحان تفاعلي أو رابط أو ملف HTML."
+										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "space-y-3",
+											children: customExams.map((exam) => {
+												const isBusy = busyExamId === exam.id;
+												const confirmingDelete = confirmDeleteId === exam.id;
+												const parentSubjectTitle = exam.subjectId ? customSubjects.find((s) => s.id === exam.subjectId)?.title ?? baseCatalog.find((s) => s.id === exam.subjectId)?.title ?? "" : "";
+												return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-[#090E1A]",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "flex items-start gap-3",
+														children: [exam.coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
+															src: exam.coverImageUrl,
+															alt: exam.title,
+															className: "h-12 w-16 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "space-y-1",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																className: "flex flex-wrap items-center gap-2",
+																children: [
+																	/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+																		className: "font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+																		children: exam.title
+																	}),
+																	parentSubjectTitle && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																		className: "text-[11px] font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
+																		children: ["· داخل مادة: ", parentSubjectTitle]
+																	}),
+																	/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																		className: "text-xs font-semibold text-slate-500 dark:text-slate-400",
+																		children: [
+																			"(",
+																			exam.sourceType === "interactive" ? `تفاعلي · ${exam.questionCount ?? 0} سؤال` : exam.sourceType === "html" ? (exam.chunkCount ?? 0) > 0 ? `ملف HTML · ${exam.chunkCount} أجزاء` : "ملف HTML" : "رابط خارجي",
+																			")"
+																		]
+																	}),
+																	exam.requiresAccessCode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																		className: "inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyRound, { className: "h-3 w-3" }), "كود سري"]
+																	}),
+																	exam.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																		className: "inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "h-3 w-3" }), "مغلق"]
+																	}),
+																	/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																		className: `text-xs font-semibold ${exam.isPublished ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`,
+																		children: ["· ", exam.isPublished ? "منشور" : "مسودة"]
+																	})
+																]
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+																className: "text-xs text-slate-600 dark:text-slate-400",
+																children: [
+																	exam.grade,
+																	" · ",
+																	exam.scopeLabel,
+																	" ·",
+																	" ",
+																	exam.durationMinutes,
+																	" دقيقة",
+																	exam.maxAttempts > 0 ? ` · حد ${exam.maxAttempts} محاولة` : " · محاولات مفتوحة"
+																]
+															})]
+														})]
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "flex flex-wrap items-center gap-2",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																onClick: () => setAnalyticsExam(exam),
+																className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-slate-100 dark:border-slate-700 dark:text-[#60A5FA] dark:hover:bg-slate-800",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChartColumn, {
+																	className: "h-3.5 w-3.5",
+																	"aria-hidden": "true"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "التحليل" })]
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																onClick: () => onPreviewExam(exam),
+																className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, {
+																	className: "h-3.5 w-3.5",
+																	"aria-hidden": "true"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "معاينة" })]
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																disabled: isBusy,
+																onClick: () => handleToggleExamLock(exam),
+																className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
+																children: exam.isLocked ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LockOpen, { className: "h-3.5 w-3.5 text-emerald-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "فتح" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "h-3.5 w-3.5 text-rose-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "قفل" })] })
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																disabled: isBusy,
+																onClick: () => handleTogglePublish(exam),
+																className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
+																children: exam.isPublished ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, {
+																	className: "h-3.5 w-3.5",
+																	"aria-hidden": "true"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إخفاء" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, {
+																	className: "h-3.5 w-3.5",
+																	"aria-hidden": "true"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "نشر" })] })
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																onClick: () => void handleStartEdit(exam),
+																className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
+																	className: "h-3.5 w-3.5",
+																	"aria-hidden": "true"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تعديل" })]
+															}),
+															confirmingDelete ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																className: "inline-flex items-center gap-1.5",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																	type: "button",
+																	disabled: isBusy,
+																	onClick: () => handleDeleteExam(exam),
+																	className: "min-h-[36px] cursor-pointer rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700",
+																	children: "تأكيد الحذف"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																	type: "button",
+																	onClick: () => setConfirmDeleteId(null),
+																	className: "min-h-[36px] cursor-pointer rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800",
+																	children: "إلغاء"
+																})]
+															}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																onClick: () => setConfirmDeleteId(exam.id),
+																"aria-label": `حذف امتحان ${exam.title}`,
+																className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+																	className: "h-3.5 w-3.5",
+																	"aria-hidden": "true"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حذف" })]
+															})
+														]
+													})]
+												}, exam.id);
+											})
+										})
+									]
+								})
+							]
 						})
 					]
 				})
@@ -57929,25 +59075,25 @@ function ContactFooter({ siteTitle, supportPhone, footerAttribution, onOpenSuppo
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
 		id: "contact",
-		className: "scroll-mt-20 bg-[#F8FAFC] py-14 dark:bg-[#090E1A]",
+		className: "scroll-mt-20 bg-[#F6F8FB] py-14 dark:bg-[#070B14]",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "mx-auto max-w-6xl px-4 sm:px-6",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex flex-col items-center justify-between gap-6 rounded-2xl border border-slate-200 bg-white p-8 text-center md:flex-row md:text-right dark:border-slate-800 dark:bg-[#111827]",
+				className: "flex flex-col items-center justify-between gap-6 rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-xs md:flex-row md:text-right dark:border-white/[0.08] dark:bg-[#0F172A]",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "max-w-xl",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "text-xs font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
-							children: "الدعم الفني والاستفسارات"
+							children: "الدعم الفني المباشر والاستفسارات"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 							className: "mt-1 text-2xl font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-							children: "تواصل معنا مباشرة أو أرسل تذكرة دعم"
+							children: "تواصل مع فريق الدعم لحظياً"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "mt-2 text-sm text-slate-600 dark:text-slate-300",
-							children: "يسعدنا استقبال استفساراتكم وطلبات فتح المحاولات أو حل أي مشكلة تقنية مباشرة عبر تذاكر الدعم أو الهاتف أو واتساب."
+							children: "دردشة فورية مباشرة مع فريق الإدارة لحل أي مشكلة تقنية، طلب فتح محاولات إضافية، أو التواصل عبر واتساب والهاتف."
 						})
 					]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -57956,17 +59102,17 @@ function ContactFooter({ siteTitle, supportPhone, footerAttribution, onOpenSuppo
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							onClick: onOpenSupport,
-							className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+							className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[#1D4ED8] px-5 py-2.5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Headphones, {
 								className: "h-4 w-4",
 								"aria-hidden": "true"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "فتح تذكرة دعم فني" })]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "بدء محادثة دعم فني مباشر" })]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 							href: `https://wa.me/${toWhatsAppDigits$1(displayPhone)}`,
 							target: "_blank",
 							rel: "noopener noreferrer",
-							className: "inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-semibold text-[#0F172A] transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]",
+							className: "inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-[#F6F8FB] px-5 py-2.5 text-sm font-semibold text-[#0F172A] transition-colors hover:bg-slate-100 dark:border-white/[0.1] dark:bg-[#070B14] dark:text-[#F1F5F9] dark:hover:bg-[#162038]",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageCircle, {
 								className: "h-4 w-4 text-emerald-600 dark:text-emerald-400",
 								"aria-hidden": "true"
@@ -57974,7 +59120,7 @@ function ContactFooter({ siteTitle, supportPhone, footerAttribution, onOpenSuppo
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 							href: `tel:${displayPhone}`,
-							className: "inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 font-mono text-sm font-semibold text-[#0F172A] transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]",
+							className: "inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 font-mono text-sm font-semibold text-[#0F172A] transition-colors hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#070B14] dark:text-[#F1F5F9] dark:hover:bg-[#162038]",
 							dir: "ltr",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Phone, {
 								className: "h-4 w-4 text-[#1D4ED8] dark:text-[#60A5FA]",
@@ -57984,7 +59130,7 @@ function ContactFooter({ siteTitle, supportPhone, footerAttribution, onOpenSuppo
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							onClick: handleCopyPhone,
-							className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-[#090E1A] dark:text-slate-300 dark:hover:bg-[#1E293B]",
+							className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#070B14] dark:text-slate-300 dark:hover:bg-[#162038]",
 							children: copied ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تم النسخ" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Copy, { className: "h-4 w-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "نسخ" })] })
 						})
 					]
@@ -57992,7 +59138,7 @@ function ContactFooter({ siteTitle, supportPhone, footerAttribution, onOpenSuppo
 			})
 		})
 	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("footer", {
-		className: "border-t border-slate-200 bg-white py-7 dark:border-slate-800/80 dark:bg-[#090E1A]",
+		className: "border-t border-slate-200/80 bg-white py-7 dark:border-white/[0.08] dark:bg-[#070B14]",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-xs text-slate-600 sm:flex-row sm:px-6 dark:text-slate-400",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
@@ -58003,7 +59149,7 @@ function ContactFooter({ siteTitle, supportPhone, footerAttribution, onOpenSuppo
 	})] });
 }
 // src/components/CustomExamLaunchModal.tsx
-function CustomExamLaunchModal({ exam, user, isStaff, defaultStudentName, studentAttempts, examUnlock, maintenanceMode, maintenanceMessage, onClose, onOpenStudentAccount, onConfirmLaunch }) {
+function CustomExamLaunchModal({ exam, user, isStaff, defaultStudentName, studentAttempts, examUnlock, maintenanceMode, maintenanceMessage, onClose, onOpenStudentAccount, onResumeAttempt, onConfirmLaunch }) {
 	const [studentName, setStudentName] = (0, import_react.useState)(defaultStudentName);
 	const [accessCode, setAccessCode] = (0, import_react.useState)("");
 	const [checking, setChecking] = (0, import_react.useState)(false);
@@ -58013,8 +59159,17 @@ function CustomExamLaunchModal({ exam, user, isStaff, defaultStudentName, studen
 		setAccessCode("");
 		setErrorMsg(null);
 	}, [exam, defaultStudentName]);
+	(0, import_react.useEffect)(() => {
+		if (!exam) return;
+		const onKeyDown = (e) => {
+			if (e.key === "Escape") onClose();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [exam, onClose]);
 	if (!exam) return null;
-	const usedCount = studentAttempts.filter((a) => a.customExamId === exam.id || a.subjectId === exam.id).length;
+	const activeInProgress = user && !isStaff && exam.sourceType === "interactive" ? findActiveInProgressAttempt(studentAttempts, exam.id) : null;
+	const usedCount = countConsumedAttempts(studentAttempts, exam.id, activeInProgress?.id);
 	const attemptCheck = computeRemainingAttempts({
 		maxAttempts: exam.maxAttempts,
 		usedAttempts: usedCount,
@@ -58029,6 +59184,7 @@ function CustomExamLaunchModal({ exam, user, isStaff, defaultStudentName, studen
 	const outsideSchedule = !scheduleCheck.open;
 	const perStudentBlocked = Boolean(examUnlock?.isBlocked);
 	const studentBlocked = globallyLocked || perStudentBlocked || outsideSchedule;
+	const activeRemainingSec = activeInProgress?.endsAtMs ? Math.max(0, Math.ceil((activeInProgress.endsAtMs - Date.now()) / 1e3)) : 0;
 	const needsLoginForLimits = !user && !isStaff && !studentBlocked && exam.maxAttempts > 0;
 	const launchExam = async (staffBypassLock = false) => {
 		setErrorMsg(null);
@@ -58050,6 +59206,11 @@ function CustomExamLaunchModal({ exam, user, isStaff, defaultStudentName, studen
 		}
 		if (needsLoginForLimits) {
 			setErrorMsg("يرجى تسجيل الدخول بحسابك أولاً للتحقق من محاولاتك المسموحة.");
+			return;
+		}
+		if (activeInProgress && !staffBypassLock && onResumeAttempt) {
+			onClose();
+			onResumeAttempt(activeInProgress);
 			return;
 		}
 		if (!isStaff && !attemptCheck.allowed) {
@@ -58214,7 +59375,31 @@ function CustomExamLaunchModal({ exam, user, isStaff, defaultStudentName, studen
 								children: "تسجيل الدخول"
 							})]
 						}),
-						exam.sourceType === "interactive" && (!globallyLocked && !outsideSchedule || isStaff) && !perStudentBlocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+						activeInProgress && !studentBlocked && onResumeAttempt && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/40 bg-blue-500/10 p-3.5 text-xs text-blue-950 dark:text-blue-100",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-0.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "font-bold",
+									children: "لديك محاولة جارية لهذا الامتحان"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "font-mono text-[11px] tabular-nums opacity-90",
+									children: ["الوقت المتبقي على نفس الجلسة: ", formatCountdown(activeRemainingSec)]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									onClose();
+									onResumeAttempt(activeInProgress);
+								},
+								className: "inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-1.5 font-bold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
+									className: "h-3.5 w-3.5",
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استئناف المحاولة الجارية" })]
+							})]
+						}),
+						exam.sourceType === "interactive" && (!globallyLocked && !outsideSchedule || isStaff) && !perStudentBlocked && !activeInProgress && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 							className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
 							children: "اسم الطالب"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
@@ -58225,7 +59410,7 @@ function CustomExamLaunchModal({ exam, user, isStaff, defaultStudentName, studen
 							placeholder: "اكتب اسمك الكامل...",
 							className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
 						})] }),
-						exam.requiresAccessCode && !isStaff && !studentBlocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						exam.requiresAccessCode && !isStaff && !studentBlocked && !activeInProgress && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 							className: "mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyRound, { className: "h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#60A5FA]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "كود الدخول السري للامتحان *" })]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
@@ -58261,7 +59446,7 @@ function CustomExamLaunchModal({ exam, user, isStaff, defaultStudentName, studen
 										")"
 									]
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								!activeInProgress && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "submit",
 									disabled: checking || globallyLocked || outsideSchedule || perStudentBlocked || needsLoginForLimits || !isStaff && !attemptCheck.allowed,
 									className: "inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg bg-[#1D4ED8] px-6 text-xs font-bold text-white hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
@@ -58312,6 +59497,23 @@ function CustomExamViewerModal({ exam, onClose }) {
 			cancelled = true;
 		};
 	}, [exam]);
+	(0, import_react.useEffect)(() => {
+		if (!exam) return;
+		const onKeyDown = (e) => {
+			if (e.key === "Escape") {
+				onClose();
+				return;
+			}
+			if (exam.antiCopyEnabled && (e.ctrlKey || e.metaKey) && [
+				"c",
+				"x",
+				"u",
+				"p"
+			].includes(e.key.toLowerCase())) e.preventDefault();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [exam, onClose]);
 	if (!exam) return null;
 	const safeExternalUrl = exam.sourceType === "link" ? sanitizeExternalUrl(exam.externalUrl) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -58419,6 +59621,19 @@ function CustomExamViewerModal({ exam, onClose }) {
 	});
 }
 // src/components/ExamResults.tsx
+var ARABIC_OPTION_LETTERS$1 = [
+	"أ",
+	"ب",
+	"ج",
+	"د",
+	"هـ",
+	"و",
+	"ز",
+	"ح"
+];
+function getOptionLabel$1(index) {
+	return ARABIC_OPTION_LETTERS$1[index] ?? String(index + 1);
+}
 function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true, questions, answers, essayImages = {}, durationSeconds, tabSwitches = 0, onRetake, onBackHome }) {
 	const [mistakesOnly, setMistakesOnly] = (0, import_react.useState)(false);
 	const [zoomedImg, setZoomedImg] = (0, import_react.useState)(null);
@@ -58434,32 +59649,39 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 		return answers[q.id] !== q.correctIndex;
 	}) : questions;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "min-h-screen bg-[#F8FAFC] py-10 text-[#0F172A] dark:bg-[#090E1A] dark:text-[#F1F5F9]",
+		className: "min-h-screen bg-[#F6F8FB] py-10 text-[#0F172A] dark:bg-[#070B14] dark:text-[#F1F5F9]",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "mx-auto max-w-4xl space-y-8 px-4 sm:px-6",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-[#111827]",
+				className: "rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 dark:border-white/[0.08] dark:bg-[#0F172A]",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800",
+						className: "flex flex-col gap-4 border-b border-slate-200/80 pb-6 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.08]",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-								className: "text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
+								className: "text-xs font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
 								children: ["تقرير التسليم والنتيجة · ", studentName]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
-								className: "mt-1 text-2xl font-bold sm:text-3xl",
+								style: { textWrap: "balance" },
+								className: "mt-1.5 text-2xl font-extrabold tracking-tight sm:text-3xl",
 								children: subject.title
 							}),
-							!hasEssays && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: `mt-1.5 text-xs font-bold ${passed ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`,
-								children: passed ? `تقييم: ناجح (درجة النجاح المطلوبة ${passingPct}%)` : `تقييم: بحاجة لمزيد من المراجعة (درجة النجاح المطلوبة ${passingPct}%)`
+							!hasEssays && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: `mt-2 inline-flex items-center gap-1.5 text-xs font-bold ${passed ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`,
+								children: [passed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, {
+									className: "h-4 w-4 shrink-0",
+									"aria-hidden": "true"
+								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleX, {
+									className: "h-4 w-4 shrink-0",
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: passed ? `ناجح (حد النجاح ${passingPct}%)` : `بحاجة لمزيد من المراجعة (حد النجاح ${passingPct}%)` })]
 							})
 						] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "text-right sm:text-left",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								dir: "ltr",
-								className: "inline-block font-mono text-3xl font-bold text-[#1D4ED8] tabular-nums dark:text-[#60A5FA]",
+								className: "inline-block font-mono text-3xl font-extrabold text-[#1D4ED8] tabular-nums sm:text-4xl dark:text-[#60A5FA]",
 								children: [
 									hasEssays ? summary.autoScore : summary.totalScore,
 									" /",
@@ -58467,9 +59689,9 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 									hasEssays ? objectiveMaxScore : summary.maxScore
 								]
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-								className: "text-xs text-slate-500 tabular-nums dark:text-slate-400",
+								className: "mt-1 text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400",
 								children: [
-									hasEssays ? `درجة الأسئلة الموضوعية المبدئية (من أصل ${summary.maxScore} درجة كلية)` : `النسبة المئوية: ${summary.percentage}%`,
+									hasEssays ? `الدرجة الموضوعية المبدئية (من أصل ${summary.maxScore} درجة كلية)` : `النسبة المئوية: ${summary.percentage}%`,
 									" ",
 									"· الزمن: ",
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -58480,9 +59702,28 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 							})]
 						})]
 					}),
+					!hasEssays && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "mt-5 space-y-1.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between text-xs font-semibold text-slate-600 tabular-nums dark:text-slate-300",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "نسبة الإتقان الكلية" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "font-mono",
+								children: [summary.percentage, "%"]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "h-2.5 w-full overflow-hidden rounded-full bg-[#EFF3F9] dark:bg-[#131C31]",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: `h-full transition-all duration-300 ${passed ? "bg-emerald-600 dark:bg-emerald-500" : "bg-[#1D4ED8] dark:bg-[#3B82F6]"}`,
+								style: { width: `${summary.percentage}%` }
+							})
+						})]
+					}),
 					hasEssays && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mt-4 flex items-start gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-900 dark:text-amber-200",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClipboardCheck, { className: "mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "mt-5 flex items-start gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-950 dark:text-amber-200",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClipboardCheck, {
+							className: "mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400",
+							"aria-hidden": "true"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "space-y-1",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -58505,70 +59746,73 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 					}),
 					tabSwitches > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "mt-4 flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldAlert, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldAlert, {
+							className: "h-4 w-4 shrink-0",
+							"aria-hidden": "true"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 							"سجل المراقبة: تم رصد مغادرة نافذة الامتحان ",
 							tabSwitches,
 							" مرة."
 						] })]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4",
+						className: "mt-6 grid grid-cols-2 gap-3.5 sm:grid-cols-4",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-[#090E1A]",
+								className: "rounded-xl bg-[#EFF3F9] p-4 dark:bg-[#131C31]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "font-mono text-xl font-bold text-emerald-700 tabular-nums dark:text-emerald-400",
+									className: "font-mono text-2xl font-bold text-emerald-700 tabular-nums dark:text-emerald-400",
 									children: summary.correctCount
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "mt-1 text-xs text-slate-600 dark:text-slate-400",
+									className: "mt-1 text-xs font-medium text-slate-600 dark:text-slate-400",
 									children: "موضوعية صحيحة"
 								})]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-[#090E1A]",
+								className: "rounded-xl bg-[#EFF3F9] p-4 dark:bg-[#131C31]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "font-mono text-xl font-bold text-red-600 tabular-nums dark:text-rose-400",
+									className: "font-mono text-2xl font-bold text-rose-600 tabular-nums dark:text-rose-400",
 									children: summary.wrongCount
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "mt-1 text-xs text-slate-600 dark:text-slate-400",
+									className: "mt-1 text-xs font-medium text-slate-600 dark:text-slate-400",
 									children: "موضوعية خاطئة"
 								})]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-[#090E1A]",
+								className: "rounded-xl bg-[#EFF3F9] p-4 dark:bg-[#131C31]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "font-mono text-xl font-bold text-slate-700 tabular-nums dark:text-[#F1F5F9]",
+									className: "font-mono text-2xl font-bold text-[#0F172A] tabular-nums dark:text-[#F1F5F9]",
 									children: summary.unansweredCount
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "mt-1 text-xs text-slate-600 dark:text-slate-400",
+									className: "mt-1 text-xs font-medium text-slate-600 dark:text-slate-400",
 									children: "دون إجابة"
 								})]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-[#090E1A]",
+								className: "rounded-xl bg-[#EFF3F9] p-4 dark:bg-[#131C31]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "font-mono text-xl font-bold text-[#1D4ED8] tabular-nums dark:text-[#60A5FA]",
+									className: "font-mono text-2xl font-bold text-[#1D4ED8] tabular-nums dark:text-[#60A5FA]",
 									children: hasEssays ? `${summary.essayCount} مقالي` : `${summary.percentage}%`
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "mt-1 text-xs text-slate-600 dark:text-slate-400",
+									className: "mt-1 text-xs font-medium text-slate-600 dark:text-slate-400",
 									children: hasEssays ? "قيد مراجعة المعلم" : "النسبة النهائية"
 								})]
 							})
 						]
 					}),
 					summary.unitBreakdown.length > 0 && !hasEssays && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mt-6 border-t border-slate-200 pt-6 dark:border-slate-800",
+						className: "mt-6 border-t border-slate-200/80 pt-6 dark:border-white/[0.08]",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 							className: "text-sm font-bold",
 							children: "تحليل الأداء حسب الدرس / القسم"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "mt-3 space-y-3",
 							children: summary.unitBreakdown.map((u) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "space-y-1",
+								className: "space-y-1.5",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex items-center justify-between text-xs tabular-nums",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "font-medium text-slate-700 dark:text-[#F1F5F9]",
+										className: "font-semibold text-slate-700 dark:text-[#F1F5F9]",
 										children: u.unitLabel
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 										className: "font-mono text-slate-500 dark:text-slate-400",
@@ -58588,7 +59832,7 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 										]
 									})]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#090E1A]",
+									className: "h-2 w-full overflow-hidden rounded-full bg-[#EFF3F9] dark:bg-[#131C31]",
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 										className: "h-full bg-[#1D4ED8] dark:bg-[#3B82F6]",
 										style: { width: `${u.percentage}%` }
@@ -58598,14 +59842,14 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 print:hidden dark:border-slate-800",
+						className: "mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-5 print:hidden dark:border-white/[0.08]",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex flex-wrap items-center gap-2",
+							className: "flex flex-wrap items-center gap-2.5",
 							children: [
 								canRetake && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: onRetake,
-									className: "inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
+									className: "inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, {
 										className: "h-3.5 w-3.5",
 										"aria-hidden": "true"
@@ -58614,7 +59858,7 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: () => window.print(),
-									className: "inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800",
+									className: "inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/[0.12] dark:text-slate-200 dark:hover:bg-white/[0.06]",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Printer, {
 										className: "h-3.5 w-3.5",
 										"aria-hidden": "true"
@@ -58623,7 +59867,7 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									onClick: onBackHome,
-									className: "min-h-[42px] cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800",
+									className: "min-h-[42px] cursor-pointer rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/[0.12] dark:text-slate-200 dark:hover:bg-white/[0.06]",
 									children: "العودة إلى البوابة"
 								})
 							]
@@ -58631,14 +59875,17 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 							type: "button",
 							onClick: () => setMistakesOnly((prev) => !prev),
 							"aria-pressed": mistakesOnly,
-							className: `min-h-[40px] cursor-pointer rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${mistakesOnly ? "border-[#1D4ED8] bg-blue-500/10 text-[#1D4ED8] dark:border-[#60A5FA] dark:bg-blue-500/15 dark:text-[#60A5FA]" : "border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"}`,
+							className: `min-h-[40px] cursor-pointer rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${mistakesOnly ? "border-[#1D4ED8] bg-blue-500/10 text-[#1D4ED8] dark:border-[#60A5FA] dark:bg-blue-500/15 dark:text-[#60A5FA]" : "border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-white/[0.12] dark:text-slate-300 dark:hover:bg-white/[0.06]"}`,
 							children: mistakesOnly ? "عرض كل الأسئلة" : "مراجعة الأخطاء فقط"
 						})]
 					})
 				]
 			}), !showAnswerKey ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-400",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, { className: "mt-0.5 h-5 w-5 shrink-0 text-[#1D4ED8] dark:text-[#60A5FA]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-6 text-sm text-slate-600 dark:border-white/[0.08] dark:bg-[#0F172A] dark:text-slate-400",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, {
+					className: "mt-0.5 h-5 w-5 shrink-0 text-[#1D4ED8] dark:text-[#60A5FA]",
+					"aria-hidden": "true"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "font-bold text-[#0F172A] dark:text-[#F1F5F9]",
 					children: "نموذج الإجابة التفصيلي مخفي حالياً بقرار المعلم"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -58654,10 +59901,10 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 					const isCorrect = q.type !== "essay" && chosen === q.correctIndex;
 					const studentEssayImg = essayImages[q.id] ?? "";
 					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
-						className: "rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#111827]",
+						className: "rounded-2xl border border-slate-200/80 bg-white p-6 dark:border-white/[0.08] dark:bg-[#0F172A]",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400",
+								className: "flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 tabular-nums dark:text-slate-400",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 									"سؤال ",
 									questionNum,
@@ -58673,19 +59920,19 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 										"aria-hidden": "true"
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "قيد المراجعة اليدوية" })]
 								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: `inline-flex items-center gap-1 font-semibold ${isCorrect ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-rose-400"}`,
+									className: `inline-flex items-center gap-1 font-semibold ${isCorrect ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`,
 									children: isCorrect ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, {
 										className: "h-3.5 w-3.5",
 										"aria-hidden": "true"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "صحيحة" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleX, {
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إجابة صحيحة" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleX, {
 										className: "h-3.5 w-3.5",
 										"aria-hidden": "true"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: typeof chosen === "number" ? "خاطئة" : "غير مجاب" })] })
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: typeof chosen === "number" ? "إجابة خاطئة" : "غير مجاب" })] })
 								})]
 							}),
 							q.prompt && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 								dir: "auto",
-								className: "mt-3 whitespace-pre-line text-base font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+								className: "mt-3 whitespace-pre-line text-base font-bold leading-relaxed text-[#0F172A] dark:text-[#F1F5F9]",
 								children: q.prompt
 							}),
 							q.promptImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
@@ -58693,12 +59940,12 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 								alt: `صورة السؤال ${idx + 1}`,
 								variant: "diagram",
 								onClick: () => setZoomedImg(q.promptImageUrl ?? null),
-								className: "mt-3 max-h-64 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-slate-700"
+								className: "mt-3 max-h-64 cursor-zoom-in rounded-xl border border-slate-200 object-contain dark:border-white/[0.1]"
 							}),
 							q.type === "essay" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "mt-4 space-y-3",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm dark:border-slate-800 dark:bg-[#090E1A]",
+									className: "space-y-2 rounded-xl bg-[#F6F8FB] p-4 text-sm dark:bg-[#070B14]",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										className: "font-semibold",
 										children: "إجابتك المرسلة: "
@@ -58711,11 +59958,14 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 										alt: "صورة إجابة الطالب",
 										variant: "diagram",
 										onClick: () => setZoomedImg(studentEssayImg),
-										className: "max-h-60 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-slate-700"
+										className: "max-h-60 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-white/[0.1]"
 									})]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClipboardCheck, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تم إرسال هذه الإجابة للمراجعة والتصحيح اليدوي من قِبل المعلم. ستظهر الدرجة المعتمدة وملاحظات التصحيح في سجل نتائجك فور انتهاء المراجعة." })]
+									className: "flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-950 dark:text-amber-200",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClipboardCheck, {
+										className: "mt-0.5 h-4 w-4 shrink-0",
+										"aria-hidden": "true"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تم إرسال هذه الإجابة للمراجعة والتصحيح اليدوي من قِبل المعلم. ستظهر الدرجة المعتمدة وملاحظات التصحيح في سجل نتائجك فور انتهاء المراجعة." })]
 								})]
 							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "mt-4 space-y-2",
@@ -58724,17 +59974,36 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 										const isRight = optIdx === q.correctIndex;
 										const isPicked = optIdx === chosen;
 										const optImg = q.optionImageUrls?.[optIdx] ?? "";
+										const letter = getOptionLabel$1(optIdx);
 										return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: `space-y-2 rounded-lg border px-3.5 py-2 text-sm ${isRight ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-[#F1F5F9]" : isPicked ? "border-red-500 bg-red-50 text-red-950 dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-[#F1F5F9]" : "border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400"}`,
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [isRight ? "✔ " : isPicked ? "✘ " : "", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												dir: "auto",
-												children: opt
-											})] }), optImg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
+											className: `space-y-2 rounded-xl border px-3.5 py-2.5 text-sm ${isRight ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-[#F1F5F9]" : isPicked ? "border-rose-500 bg-rose-50 text-rose-950 dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-[#F1F5F9]" : "border-slate-200 bg-[#F6F8FB] text-slate-600 dark:border-white/[0.08] dark:bg-[#070B14] dark:text-slate-400"}`,
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex items-center gap-2.5",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+														className: "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-current/25 text-xs font-bold",
+														children: letter
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+														className: "flex-1",
+														dir: "auto",
+														children: opt
+													}),
+													isRight && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+														className: "text-xs font-bold text-emerald-700 dark:text-emerald-400",
+														children: "الإجابة الصحيحة"
+													}),
+													!isRight && isPicked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+														className: "text-xs font-bold text-rose-600 dark:text-rose-400",
+														children: "اختيارك"
+													})
+												]
+											}), optImg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 												src: optImg,
-												alt: `صورة الخيار ${optIdx + 1}`,
+												alt: `صورة الخيار ${letter}`,
 												variant: "diagram",
 												onClick: () => setZoomedImg(optImg),
-												className: "max-h-32 cursor-zoom-in rounded border border-slate-200 object-contain dark:border-slate-700"
+												className: "max-h-32 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-white/[0.1]"
 											})]
 										}, `${q.id}-rev-${optIdx}`);
 									}),
@@ -58750,7 +60019,7 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 										alt: "صورة التفسير",
 										variant: "diagram",
 										onClick: () => setZoomedImg(q.explanationImageUrl ?? null),
-										className: "mt-2 max-h-56 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-slate-700"
+										className: "mt-2 max-h-56 cursor-zoom-in rounded-xl border border-slate-200 object-contain dark:border-white/[0.1]"
 									})
 								]
 							})
@@ -58760,7 +60029,7 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 			})]
 		}), zoomedImg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			onClick: () => setZoomedImg(null),
-			className: "fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/85 p-4",
+			className: "fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/85 p-4 backdrop-blur-xs",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 				src: zoomedImg,
 				alt: "عرض الصورة بالحجم الكامل",
@@ -58771,6 +60040,19 @@ function ExamResults({ subject, studentName, isSignedIn = true, canRetake = true
 	});
 }
 // src/components/ExamRunner.tsx
+var ARABIC_OPTION_LETTERS = [
+	"أ",
+	"ب",
+	"ج",
+	"د",
+	"هـ",
+	"و",
+	"ز",
+	"ح"
+];
+function getOptionLabel(index) {
+	return ARABIC_OPTION_LETTERS[index] ?? String(index + 1);
+}
 function loadDraft(key) {
 	try {
 		const raw = localStorage.getItem(key);
@@ -58781,8 +60063,8 @@ function loadDraft(key) {
 		return {};
 	}
 }
-function ExamRunner({ subject, studentName, studentUid, mode, questions, defaultAntiCopy = true, defaultTabSwitchLimit = 3, onCancel, onFinish }) {
-	const draftKey = `royal_exam_draft_${subject.id}_${mode}`;
+function ExamRunner({ attemptId, startedAtMs, endsAtMs, subject, studentName, studentUid, mode, questions, defaultAntiCopy = true, defaultTabSwitchLimit = 3, authReady = true, onCancel, onFinish }) {
+	const draftKey = attemptId ? `royal_exam_draft_${attemptId}` : `royal_exam_draft_${subject.id}_${mode}`;
 	const antiCopyEnabled = subject.antiCopyEnabled ?? defaultAntiCopy;
 	const tabSwitchLimit = subject.tabSwitchLimit ?? defaultTabSwitchLimit;
 	const initialDraft = (0, import_react.useMemo)(() => loadDraft(draftKey), [draftKey]);
@@ -58794,16 +60076,21 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 	const [essayImages, setEssayImages] = (0, import_react.useState)(() => initialDraft.essayImages ?? {});
 	const [flagged, setFlagged] = (0, import_react.useState)(() => initialDraft.flagged ?? {});
 	const [secondsLeft, setSecondsLeft] = (0, import_react.useState)(() => {
+		if (endsAtMs && Number.isFinite(endsAtMs)) return Math.max(0, Math.ceil((endsAtMs - Date.now()) / 1e3));
 		const saved = Number(initialDraft.secondsLeft);
 		return Number.isFinite(saved) && saved > 5 ? saved : subject.durationMinutes * 60;
 	});
 	const [elapsedSeconds, setElapsedSeconds] = (0, import_react.useState)(() => {
+		if (startedAtMs && Number.isFinite(startedAtMs)) return Math.max(0, Math.floor((Date.now() - startedAtMs) / 1e3));
 		const saved = Number(initialDraft.elapsedSeconds);
 		return Number.isFinite(saved) && saved >= 0 ? saved : 0;
 	});
 	const [confirmExit, setConfirmExit] = (0, import_react.useState)(false);
 	const [confirmSubmit, setConfirmSubmit] = (0, import_react.useState)(false);
-	const [tabSwitches, setTabSwitches] = (0, import_react.useState)(0);
+	const [tabSwitches, setTabSwitches] = (0, import_react.useState)(() => {
+		const saved = Number(initialDraft.tabSwitches);
+		return Number.isFinite(saved) && saved >= 0 ? saved : 0;
+	});
 	const [securityBanner, setSecurityBanner] = (0, import_react.useState)(null);
 	const [uploadingEssayImg, setUploadingEssayImg] = (0, import_react.useState)(false);
 	const [essayUploadMsg, setEssayUploadMsg] = (0, import_react.useState)(null);
@@ -58816,6 +60103,7 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 	const essayImagesRef = (0, import_react.useRef)(essayImages);
 	const elapsedRef = (0, import_react.useRef)(elapsedSeconds);
 	const tabSwitchesRef = (0, import_react.useRef)(tabSwitches);
+	const navigatorRef = (0, import_react.useRef)(null);
 	answersRef.current = answers;
 	essayImagesRef.current = essayImages;
 	elapsedRef.current = elapsedSeconds;
@@ -58824,14 +60112,21 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 	const triggerSubmit = (0, import_react.useCallback)((finalTabCount) => {
 		if (submittedRef.current) return;
 		submittedRef.current = true;
-		localStorage.removeItem(draftKey);
+		try {
+			localStorage.removeItem(draftKey);
+		} catch {}
+		const authoritativeElapsed = startedAtMs && Number.isFinite(startedAtMs) ? Math.max(0, Math.floor((Date.now() - startedAtMs) / 1e3)) : elapsedRef.current;
 		onFinish({
 			answers: answersRef.current,
 			essayImages: essayImagesRef.current,
-			durationSeconds: elapsedRef.current,
+			durationSeconds: authoritativeElapsed,
 			tabSwitches: finalTabCount ?? tabSwitchesRef.current
 		});
-	}, [draftKey, onFinish]);
+	}, [
+		draftKey,
+		onFinish,
+		startedAtMs
+	]);
 	(0, import_react.useEffect)(() => {
 		try {
 			localStorage.setItem(draftKey, JSON.stringify({
@@ -58840,6 +60135,7 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 				flagged,
 				secondsLeft,
 				elapsedSeconds,
+				tabSwitches,
 				currentIdx
 			}));
 		} catch {}
@@ -58849,33 +60145,38 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 		flagged,
 		secondsLeft,
 		elapsedSeconds,
+		tabSwitches,
 		currentIdx,
 		draftKey
 	]);
 	(0, import_react.useEffect)(() => {
-		const timer = window.setInterval(() => {
-			setElapsedSeconds((prev) => prev + 1);
-			setSecondsLeft((prev) => {
-				if (prev <= 1) {
-					window.clearInterval(timer);
-					return 0;
-				}
-				return prev - 1;
-			});
-		}, 1e3);
+		const tick = () => {
+			if (startedAtMs && Number.isFinite(startedAtMs)) setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAtMs) / 1e3)));
+			else setElapsedSeconds((prev) => prev + 1);
+			if (endsAtMs && Number.isFinite(endsAtMs)) {
+				const left = Math.max(0, Math.ceil((endsAtMs - Date.now()) / 1e3));
+				setSecondsLeft(left);
+			} else setSecondsLeft((prev) => prev <= 1 ? 0 : prev - 1);
+		};
+		const timer = window.setInterval(tick, 1e3);
 		return () => window.clearInterval(timer);
-	}, []);
+	}, [endsAtMs, startedAtMs]);
 	(0, import_react.useEffect)(() => {
+		if (!authReady) return;
 		if (secondsLeft === 0) triggerSubmit();
-	}, [secondsLeft, triggerSubmit]);
+	}, [
+		authReady,
+		secondsLeft,
+		triggerSubmit
+	]);
 	(0, import_react.useEffect)(() => {
 		const handleVisibility = () => {
 			if (document.visibilityState === "hidden") setTabSwitches((prev) => {
 				const next = prev + 1;
 				if (tabSwitchLimit > 0 && next >= tabSwitchLimit) {
 					setSecurityBanner(`تم تجاوز الحد الأقصى للخروج من نافذة الامتحان (${tabSwitchLimit}) — جاري التسليم التلقائي.`);
-					window.setTimeout(() => triggerSubmit(next), 600);
-				} else setSecurityBanner(`تنبيه أمان: تم رصد خروج من نافذة الامتحان (${next}${tabSwitchLimit > 0 ? ` / ${tabSwitchLimit}` : ""}).`);
+					window.setTimeout(() => triggerSubmit(next), 500);
+				} else setSecurityBanner(`تنبيه مراقبة: تم رصد خروج من نافذة الامتحان (${next}${tabSwitchLimit > 0 ? ` / ${tabSwitchLimit}` : ""}).`);
 				return next;
 			});
 		};
@@ -59042,64 +60343,96 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 	const currentEssayImg = essayImages[currentQuestion.id] ?? "";
 	const isLowTime = secondsLeft <= 120;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: `min-h-screen bg-[#F8FAFC] text-[#0F172A] dark:bg-[#090E1A] dark:text-[#F1F5F9] ${antiCopyEnabled ? "select-none" : ""}`,
+		className: `min-h-screen bg-[#F6F8FB] text-[#0F172A] dark:bg-[#070B14] dark:text-[#F1F5F9] ${antiCopyEnabled ? "select-none" : ""}`,
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-[#090E1A]/95",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+				className: "sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#070B14]/95",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex min-w-0 items-center gap-2",
-						children: [antiCopyEnabled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, {
-							className: "h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400",
-							"aria-hidden": "true"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-							className: "truncate text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+					className: "mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:h-16 sm:px-6",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "min-w-0 flex-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "truncate text-sm font-bold text-[#0F172A] sm:text-base dark:text-[#F1F5F9]",
+								children: subject.title
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "truncate text-[11px] font-medium text-slate-500 dark:text-slate-400",
+								children: [
+									studentName,
+									" · ",
+									answeredCount,
+									" / ",
+									questions.length,
+									" مجاب"
+								]
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex shrink-0 items-center gap-3",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: `flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums sm:text-base ${isLowTime ? "text-rose-600 dark:text-rose-400" : "text-[#1D4ED8] dark:text-[#60A5FA]"}`,
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, {
+										className: "h-4 w-4 shrink-0",
+										"aria-hidden": "true"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										dir: "ltr",
+										children: formatCountdown(secondsLeft)
+									}),
+									isLowTime && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "hidden font-sans text-[11px] font-bold sm:inline",
+										children: "(وقت حرج)"
+									})
+								]
+							}), antiCopyEnabled && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "hidden items-center gap-1 text-xs font-semibold text-emerald-700 md:inline-flex dark:text-emerald-400",
+								title: "وضع حماية الأسئلة ومراقبة التبويب مفعّل",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, {
+									className: "h-4 w-4 shrink-0",
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "محمي" })]
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex shrink-0 items-center gap-2",
 							children: [
-								subject.title,
-								" — ",
-								studentName
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setLargeFont((v) => !v),
+									title: "تكبير / تصغير خط السؤال",
+									className: "hidden min-h-[38px] cursor-pointer items-center justify-center rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 sm:inline-flex dark:border-white/[0.12] dark:text-slate-300 dark:hover:bg-white/[0.06]",
+									children: largeFont ? "أ-" : "أ+"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: handleEnterFullscreen,
+									title: "وضع ملء الشاشة",
+									"aria-label": "وضع ملء الشاشة",
+									className: "hidden min-h-[38px] cursor-pointer items-center justify-center rounded-lg border border-slate-200 px-2.5 text-slate-600 transition-colors hover:bg-slate-100 sm:inline-flex dark:border-white/[0.12] dark:text-slate-300 dark:hover:bg-white/[0.06]",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Maximize2, {
+										className: "h-3.5 w-3.5",
+										"aria-hidden": "true"
+									})
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									disabled: uploadingEssayImg,
+									onClick: () => setConfirmSubmit(true),
+									className: "min-h-[38px] cursor-pointer whitespace-nowrap rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1E40AF] disabled:opacity-50 sm:px-4 dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+									children: "تسليم الامتحان"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setConfirmExit(true),
+									className: "min-h-[38px] cursor-pointer whitespace-nowrap rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/[0.12] dark:text-slate-300 dark:hover:bg-white/[0.06]",
+									children: "خروج"
+								})
 							]
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex shrink-0 items-center gap-2",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: `font-mono text-sm font-semibold tabular-nums ${isLowTime ? "text-rose-600 dark:text-rose-400" : "text-[#1D4ED8] dark:text-[#60A5FA]"}`,
-								children: formatCountdown(secondsLeft)
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => setLargeFont((v) => !v),
-								title: "تكبير / تصغير خط السؤال",
-								className: "hidden cursor-pointer rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100 sm:inline-flex dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
-								children: largeFont ? "أ-" : "أ+"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: handleEnterFullscreen,
-								title: "وضع ملء الشاشة",
-								"aria-label": "وضع ملء الشاشة",
-								className: "hidden cursor-pointer rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 sm:inline-flex dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Maximize2, { className: "h-3.5 w-3.5" })
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								disabled: uploadingEssayImg,
-								onClick: () => setConfirmSubmit(true),
-								className: "cursor-pointer whitespace-nowrap rounded-lg bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-50 dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
-								children: "تسليم الامتحان"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => setConfirmExit(true),
-								className: "cursor-pointer whitespace-nowrap rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
-								children: "خروج"
-							})
-						]
-					})]
+						})
+					]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "h-1 w-full bg-slate-200 dark:bg-[#111827]",
+					className: "h-[3px] w-full bg-slate-200/80 dark:bg-white/[0.06]",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "h-full bg-[#1D4ED8] transition-all duration-200 dark:bg-[#3B82F6]",
 						style: { width: `${progressPct}%` }
@@ -59111,23 +60444,26 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 				className: "border-b border-rose-500/30 bg-rose-500/10 px-4 py-2 text-center text-xs font-semibold text-rose-700 dark:text-rose-300",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "inline-flex items-center gap-1.5",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldAlert, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: securityBanner })]
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldAlert, {
+						className: "h-3.5 w-3.5 shrink-0",
+						"aria-hidden": "true"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: securityBanner })]
 				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", {
-				className: "mx-auto grid max-w-5xl grid-cols-1 gap-6 px-4 py-8 sm:px-6 lg:grid-cols-12",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mx-auto grid max-w-6xl grid-cols-1 items-start gap-6 px-4 py-7 sm:px-6 lg:grid-cols-12 lg:py-9",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
 					className: "space-y-5 lg:col-span-8",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#111827]",
+						className: "rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 dark:border-white/[0.08] dark:bg-[#0F172A]",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800",
+								className: "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4 dark:border-white/[0.08]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums dark:text-slate-400",
+									className: "flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400",
 									children: [
 										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-											className: "font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
+											className: "font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
 											children: [
 												"سؤال ",
 												currentIdx + 1,
@@ -59144,81 +60480,106 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 											"aria-hidden": "true",
 											children: "·"
 										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [currentQuestion.points, " درجة"] })
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [currentQuestion.points, " درجة"] }),
+										currentQuestion.type === "essay" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											"aria-hidden": "true",
+											children: "·"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "سؤال مقالي" })] })
 									]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex flex-wrap items-center gap-2",
-									children: [currentQuestion.hint && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-										type: "button",
-										onClick: () => setRevealedHints((prev) => ({
-											...prev,
-											[currentQuestion.id]: !prev[currentQuestion.id]
-										})),
-										className: "inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-[#1D4ED8] hover:bg-slate-100 dark:border-slate-700 dark:text-[#60A5FA] dark:hover:bg-slate-800",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lightbulb, {
-											className: "h-3.5 w-3.5",
-											"aria-hidden": "true"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: revealedHints[currentQuestion.id] ? "إخفاء التلميح" : "تلميح" })]
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-										type: "button",
-										onClick: () => toggleFlag(currentQuestion.id),
-										"aria-pressed": Boolean(flagged[currentQuestion.id]),
-										className: `inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition-colors ${flagged[currentQuestion.id] ? "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300" : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"}`,
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flag, {
-											className: "h-3.5 w-3.5",
-											"aria-hidden": "true"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: flagged[currentQuestion.id] ? "معلّم للمراجعة" : "تعليم للمراجعة" })]
-									})]
+									children: [
+										currentQuestion.hint && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: () => setRevealedHints((prev) => ({
+												...prev,
+												[currentQuestion.id]: !prev[currentQuestion.id]
+											})),
+											className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-slate-100 dark:border-white/[0.12] dark:text-[#60A5FA] dark:hover:bg-white/[0.06]",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lightbulb, {
+												className: "h-3.5 w-3.5",
+												"aria-hidden": "true"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: revealedHints[currentQuestion.id] ? "إخفاء التلميح" : "تلميح" })]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: () => toggleFlag(currentQuestion.id),
+											"aria-pressed": Boolean(flagged[currentQuestion.id]),
+											className: `inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${flagged[currentQuestion.id] ? "border-amber-500 bg-amber-500/12 text-amber-800 dark:border-amber-400/70 dark:text-amber-300" : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-white/[0.12] dark:text-slate-300 dark:hover:bg-white/[0.06]"}`,
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flag, {
+												className: "h-3.5 w-3.5",
+												"aria-hidden": "true"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: flagged[currentQuestion.id] ? "معلّم للمراجعة" : "تعليم للمراجعة" })]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => navigatorRef.current?.scrollIntoView({ behavior: "smooth" }),
+											className: "inline-flex min-h-[36px] cursor-pointer items-center rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 lg:hidden dark:border-white/[0.12] dark:text-slate-300",
+											children: "خريطة الأسئلة"
+										})
+									]
 								})]
 							}),
 							revealedHints[currentQuestion.id] && currentQuestion.hint && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "mt-4 flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lightbulb, { className: "mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "mt-5 flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-950 dark:text-amber-200",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lightbulb, {
+									className: "mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400",
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									dir: "auto",
 									children: currentQuestion.hint
 								})]
 							}),
 							currentQuestion.prompt && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 								dir: "auto",
-								className: `mt-5 whitespace-pre-line font-bold leading-relaxed text-[#0F172A] dark:text-[#F1F5F9] ${largeFont ? "text-xl sm:text-2xl" : "text-lg sm:text-xl"}`,
+								style: { textWrap: "balance" },
+								className: `mt-6 whitespace-pre-line font-bold leading-[1.8] text-[#0F172A] dark:text-[#F1F5F9] ${largeFont ? "text-xl sm:text-2xl" : "text-lg sm:text-[1.3rem]"}`,
 								children: currentQuestion.prompt
 							}),
 							currentQuestion.promptImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "mt-4",
+								className: "mt-5 rounded-xl border border-slate-200/80 bg-[#F6F8FB] p-3 dark:border-white/[0.08] dark:bg-[#070B14]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 									src: currentQuestion.promptImageUrl,
 									alt: `صورة السؤال ${currentIdx + 1}`,
 									variant: "diagram",
 									onClick: () => setZoomedImg(currentQuestion.promptImageUrl ?? null),
-									className: "max-h-80 w-full cursor-zoom-in rounded-xl border border-slate-200 object-contain dark:border-slate-700"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "mt-1 text-[11px] text-slate-400",
-									children: "اضغط على الصورة للتكبير"
+									className: "mx-auto max-h-80 w-full cursor-zoom-in rounded-lg object-contain"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "mt-2 flex items-center justify-end",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => setZoomedImg(currentQuestion.promptImageUrl ?? null),
+										className: "inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#1D4ED8] hover:underline dark:text-[#60A5FA]",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ZoomIn, {
+											className: "h-3.5 w-3.5",
+											"aria-hidden": "true"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "اضغط لتكبير الشكل التوضيحي" })]
+									})
 								})]
 							}),
 							currentQuestion.type === "essay" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "mt-5 space-y-4",
+								className: "mt-6 space-y-4",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 									htmlFor: `essay-${currentQuestion.id}`,
-									className: "block text-xs font-medium text-slate-600 dark:text-slate-400",
-									children: "اكتب إجابتك المقالية أو ارفع/الصق صورة لإجابتك (أو كليهما):"
+									className: "block text-xs font-semibold text-slate-600 dark:text-slate-300",
+									children: "اكتب إجابتك المقالية أو ارفع/الصق صورة واضحة لورقة الحل (أو كليهما):"
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
 									id: `essay-${currentQuestion.id}`,
-									rows: 5,
+									rows: 6,
 									value: typeof chosenValue === "string" ? chosenValue : "",
 									onChange: (e) => setEssayAnswer(currentQuestion.id, e.target.value),
-									placeholder: "اكتب إجابتك هنا...",
-									className: "mt-2 w-full select-text rounded-xl border border-slate-300 bg-slate-50 p-3.5 text-sm leading-relaxed text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+									placeholder: "اكتب خطوات الحل والإجابة هنا بوضوح...",
+									className: "mt-2 w-full select-text rounded-xl border border-slate-300 bg-[#F6F8FB] p-4 text-sm leading-relaxed text-[#0F172A] transition-colors focus:border-[#1D4ED8] focus:bg-white focus:outline-none dark:border-white/[0.12] dark:bg-[#070B14] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
 								})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									tabIndex: 0,
 									onPaste: (e) => handleEssayPaste(e, currentQuestion.id),
-									className: "rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 dark:border-slate-700 dark:bg-[#090E1A] dark:focus:ring-[#60A5FA]/40",
+									className: "rounded-xl border border-dashed border-slate-300 bg-[#F6F8FB] p-4 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 dark:border-white/[0.15] dark:bg-[#070B14] dark:focus:ring-[#60A5FA]/40",
 									children: [
 										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 											className: "flex flex-wrap items-center justify-between gap-3",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "text-xs font-semibold text-slate-600 dark:text-slate-400",
-												children: "إرفاق صورة ورقة الإجابة (أي حجم — يدعم اللصق بـ Ctrl+V)"
+												className: "text-xs font-semibold text-slate-600 dark:text-slate-300",
+												children: "إرفاق صورة ورقة الإجابة (يدعم اللصق المباشر بـ Ctrl+V)"
 											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 												className: "flex items-center gap-2",
 												children: [currentEssayImg && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -59228,12 +60589,21 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 														delete copy[currentQuestion.id];
 														return copy;
 													}),
-													className: "inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-300 px-2.5 py-1 text-xs font-semibold text-rose-600 dark:border-rose-500/30 dark:text-rose-400",
-													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حذف الصورة" })]
+													className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-500/35 dark:text-rose-400 dark:hover:bg-rose-500/10",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
+														className: "h-3.5 w-3.5",
+														"aria-hidden": "true"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "حذف الصورة" })]
 												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-													className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
+													className: "inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 													children: [
-														uploadingEssayImg ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-3.5 w-3.5 animate-spin" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ImagePlus, { className: "h-3.5 w-3.5" }),
+														uploadingEssayImg ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
+															className: "h-3.5 w-3.5 animate-spin",
+															"aria-hidden": "true"
+														}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ImagePlus, {
+															className: "h-3.5 w-3.5",
+															"aria-hidden": "true"
+														}),
 														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: uploadingEssayImg ? essayUploadMsg || "جارٍ الرفع..." : currentEssayImg ? "تغيير صورة الإجابة" : "رفع صورة الإجابة" }),
 														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 															type: "file",
@@ -59247,7 +60617,7 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 											})]
 										}),
 										essayUploadMsg && !uploadingEssayImg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "mt-2 text-xs text-rose-600 dark:text-rose-400",
+											className: "mt-2 text-xs font-medium text-rose-600 dark:text-rose-400",
 											children: essayUploadMsg
 										}),
 										currentEssayImg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
@@ -59255,69 +60625,77 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 											alt: "صورة إجابة الطالب",
 											variant: "diagram",
 											onClick: () => setZoomedImg(currentEssayImg),
-											className: "mt-3 max-h-64 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-slate-700"
+											className: "mt-3 max-h-64 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-white/[0.1]"
 										})
 									]
 								})]
 							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "mt-5 space-y-2.5",
+								className: "mt-6 space-y-3",
 								children: [(currentQuestion.options ?? []).map((opt, optIdx) => {
 									const isSelected = chosenValue === optIdx;
 									const optImg = currentQuestion.optionImageUrls?.[optIdx] ?? "";
+									const letter = getOptionLabel(optIdx);
 									return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: `rounded-xl border transition-colors ${isSelected ? "border-[#1D4ED8] bg-blue-500/10 text-[#0F172A] dark:border-[#3B82F6] dark:bg-blue-500/20 dark:text-[#F1F5F9]" : "border-slate-200 bg-slate-50 text-[#0F172A] hover:border-[#1D4ED8]/60 dark:border-slate-800 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:hover:border-blue-500/60"}`,
+										className: `rounded-xl border transition-all duration-150 ${isSelected ? "border-[#1D4ED8] bg-blue-600/[0.07] ring-1 ring-[#1D4ED8]/30 dark:border-[#3B82F6] dark:bg-blue-500/[0.14] dark:ring-[#3B82F6]/35" : "border-slate-200/90 bg-[#F6F8FB] hover:border-slate-300 hover:bg-[#EFF3F9] dark:border-white/[0.08] dark:bg-[#070B14] dark:hover:border-white/[0.18] dark:hover:bg-[#131C31]"}`,
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex items-center justify-between gap-2 px-4 py-3",
+											className: "flex items-center justify-between gap-2 px-4 py-3.5",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 												type: "button",
 												onClick: () => selectOption(currentQuestion.id, optIdx),
 												"aria-pressed": isSelected,
-												className: `flex min-h-[32px] flex-1 cursor-pointer items-center gap-3 text-right font-medium ${largeFont ? "text-base" : "text-sm"}`,
+												className: `flex min-h-[34px] flex-1 cursor-pointer items-center gap-3.5 text-right font-medium ${largeFont ? "text-base leading-relaxed" : "text-[15px] leading-relaxed"}`,
 												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-current/25 font-mono text-xs tabular-nums",
-													children: optIdx + 1
+													className: `flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-colors ${isSelected ? "bg-[#1D4ED8] text-white dark:bg-[#2563EB]" : "border border-slate-300 bg-white text-slate-700 dark:border-white/[0.14] dark:bg-[#0F172A] dark:text-slate-300"}`,
+													children: isSelected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+														className: "h-4 w-4",
+														"aria-hidden": "true"
+													}) : letter
 												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 													dir: "auto",
+													className: "flex-1 text-[#0F172A] dark:text-[#F1F5F9]",
 													children: opt
 												})]
 											}), optImg && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 												type: "button",
 												title: "تكبير صورة الخيار",
 												onClick: () => setZoomedImg(optImg),
-												className: "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#111827] dark:text-slate-300 dark:hover:bg-slate-800",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ZoomIn, { className: "h-3 w-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تكبير" })]
+												className: "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-white/[0.12] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:bg-white/[0.06]",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ZoomIn, {
+													className: "h-3 w-3",
+													"aria-hidden": "true"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تكبير" })]
 											})]
 										}), optImg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-											className: "px-4 pb-3 pr-14",
+											className: "px-4 pb-3.5 pr-15",
 											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 												src: optImg,
-												alt: `صورة الخيار ${optIdx + 1}`,
+												alt: `صورة الخيار ${letter}`,
 												variant: "diagram",
 												onClick: () => setZoomedImg(optImg),
-												className: "max-h-40 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-slate-700"
+												className: "max-h-44 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-white/[0.1]"
 											})
 										})]
 									}, `${currentQuestion.id}-${optIdx}`);
 								}), typeof chosenValue === "number" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "pt-1 flex justify-end",
+									className: "flex justify-end pt-1",
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: () => clearOption(currentQuestion.id),
-										className: "inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800",
+										className: "inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-white/[0.12] dark:text-slate-300 dark:hover:bg-white/[0.06]",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
-											className: "h-3 w-3",
+											className: "h-3.5 w-3.5",
 											"aria-hidden": "true"
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "مسح الإجابة" })]
 									})
 								})]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "mt-6 flex items-center justify-between gap-3 border-t border-slate-200 pt-5 dark:border-slate-800",
+								className: "mt-7 flex items-center justify-between gap-3 border-t border-slate-200/80 pt-5 dark:border-white/[0.08]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									disabled: currentIdx === 0,
 									onClick: () => setCurrentIdx((i) => Math.max(0, i - 1)),
-									className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-[#0F172A] hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-slate-800",
+									className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-[#0F172A] transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.12] dark:text-[#F1F5F9] dark:hover:bg-white/[0.06]",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, {
 										className: "h-4 w-4",
 										"aria-hidden": "true"
@@ -59325,7 +60703,7 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 								}), currentIdx < questions.length - 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: () => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1)),
-									className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-2 text-sm font-semibold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
+									className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[#1D4ED8] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "التالي" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, {
 										className: "h-4 w-4",
 										"aria-hidden": "true"
@@ -59334,27 +60712,66 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 									type: "button",
 									disabled: uploadingEssayImg,
 									onClick: () => setConfirmSubmit(true),
-									className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500",
+									className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-emerald-700 px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-emerald-800 disabled:opacity-50 dark:bg-emerald-600 dark:hover:bg-emerald-500",
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إنهاء وتسليم الامتحان" })
 								})]
 							})
 						]
 					})
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("aside", {
-					className: "lg:col-span-4",
+					ref: navigatorRef,
+					className: "lg:col-span-4 lg:sticky lg:top-24",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#111827]",
+						className: "space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 dark:border-white/[0.08] dark:bg-[#0F172A]",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center justify-between text-xs font-semibold text-slate-600 tabular-nums dark:text-slate-400",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "خريطة الأسئلة" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-									answeredCount,
-									" / ",
-									questions.length
-								] })]
+								className: "flex items-center justify-between text-xs font-bold text-slate-600 tabular-nums dark:text-slate-300",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "خريطة الأسئلة" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "font-mono",
+									children: [
+										answeredCount,
+										" / ",
+										questions.length
+									]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-3 gap-2 text-center",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-xl bg-[#EFF3F9] px-2 py-2.5 dark:bg-[#131C31]",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "font-mono text-base font-bold text-[#1D4ED8] tabular-nums dark:text-[#60A5FA]",
+											children: answeredCount
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-400",
+											children: "تمت الإجابة"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-xl bg-[#EFF3F9] px-2 py-2.5 dark:bg-[#131C31]",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "font-mono text-base font-bold text-[#0F172A] tabular-nums dark:text-[#F1F5F9]",
+											children: unansweredCount
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-400",
+											children: "متبقي"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-xl bg-[#EFF3F9] px-2 py-2.5 dark:bg-[#131C31]",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "font-mono text-base font-bold text-amber-600 tabular-nums dark:text-amber-400",
+											children: flaggedCount
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-400",
+											children: "معلّم"
+										})]
+									})
+								]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 text-[11px] dark:border-slate-800 dark:bg-[#090E1A]",
+								className: "grid grid-cols-3 gap-1 rounded-xl bg-[#EFF3F9] p-1 text-[11px] dark:bg-[#131C31]",
 								children: [
 									{
 										id: "all",
@@ -59362,7 +60779,7 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 									},
 									{
 										id: "unanswered",
-										label: `غير مجاب (${unansweredCount})`
+										label: `متبقي (${unansweredCount})`
 									},
 									{
 										id: "flagged",
@@ -59371,12 +60788,12 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 								].map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									onClick: () => setMapFilter(t.id),
-									className: `cursor-pointer rounded px-1.5 py-1 font-semibold tabular-nums transition-colors ${mapFilter === t.id ? "bg-white text-[#0F172A] shadow-xs dark:bg-[#2563EB] dark:text-white" : "text-slate-600 dark:text-slate-400"}`,
+									className: `min-h-[34px] cursor-pointer whitespace-nowrap rounded-lg px-2 py-1 font-semibold tabular-nums transition-colors ${mapFilter === t.id ? "bg-white text-[#0F172A] shadow-xs dark:bg-[#2563EB] dark:text-white" : "text-slate-600 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"}`,
 									children: t.label
 								}, t.id))
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "grid grid-cols-6 gap-2 sm:grid-cols-8 lg:grid-cols-6",
+								className: "grid grid-cols-6 gap-2 sm:grid-cols-8 lg:grid-cols-5",
 								children: questions.map((q, idx) => {
 									const isDone = isQuestionDone(q);
 									const isCurrent = idx === currentIdx;
@@ -59386,8 +60803,8 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 									return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										type: "button",
 										onClick: () => setCurrentIdx(idx),
-										"aria-label": `الانتقال إلى السؤال ${idx + 1}`,
-										className: `flex h-9 cursor-pointer items-center justify-center rounded-lg border font-mono text-xs font-semibold tabular-nums transition-colors ${isCurrent ? "border-[#0F172A] ring-2 ring-[#1D4ED8] dark:border-white dark:ring-[#60A5FA]" : isFlagged ? "border-amber-500" : "border-slate-200 dark:border-slate-800"} ${isDone ? "bg-[#1D4ED8] text-white dark:bg-[#2563EB] dark:text-white" : "bg-slate-50 text-slate-700 dark:bg-[#090E1A] dark:text-slate-400"}`,
+										"aria-label": `الانتقال إلى السؤال ${idx + 1}${isDone ? " (مجاب)" : ""}${isFlagged ? " (معلّم للمراجعة)" : ""}`,
+										className: `flex h-10 cursor-pointer items-center justify-center rounded-xl border font-mono text-xs font-bold tabular-nums transition-all ${isCurrent ? "border-[#0F172A] ring-2 ring-[#1D4ED8] dark:border-white dark:ring-[#60A5FA]" : isFlagged ? "border-amber-500 ring-1 ring-amber-500/40" : "border-slate-200 dark:border-white/[0.1]"} ${isDone ? "bg-[#1D4ED8] text-white dark:bg-[#2563EB] dark:text-white" : "bg-[#F6F8FB] text-slate-700 hover:bg-[#EFF3F9] dark:bg-[#070B14] dark:text-slate-300 dark:hover:bg-[#131C31]"}`,
 										children: idx + 1
 									}, q.id);
 								})
@@ -59398,15 +60815,15 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 									const nextIdx = questions.findIndex((q) => !isQuestionDone(q));
 									if (nextIdx >= 0) setCurrentIdx(nextIdx);
 								},
-								className: "w-full cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#60A5FA] dark:hover:bg-slate-800",
+								className: "min-h-[40px] w-full cursor-pointer rounded-xl border border-slate-200 bg-[#F6F8FB] px-3 py-2 text-xs font-bold text-[#1D4ED8] transition-colors hover:bg-[#EFF3F9] dark:border-white/[0.1] dark:bg-[#070B14] dark:text-[#60A5FA] dark:hover:bg-[#131C31]",
 								children: [
-									"أول سؤال غير مجاب (",
+									"الانتقال لأول سؤال غير مجاب (",
 									unansweredCount,
 									")"
 								]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "hidden border-t border-slate-200 pt-3 text-center text-[11px] text-slate-500 lg:block dark:border-slate-800 dark:text-slate-400",
+								className: "hidden border-t border-slate-200/80 pt-3 text-center text-[11px] font-medium text-slate-500 lg:block dark:border-white/[0.08] dark:text-slate-400",
 								children: "اختصارات لوحة المفاتيح: الأسهم للتنقل · الأرقام للاختيار"
 							})
 						]
@@ -59415,7 +60832,7 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 			}),
 			zoomedImg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				onClick: () => setZoomedImg(null),
-				className: "fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/85 p-4",
+				className: "fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/85 p-4 backdrop-blur-xs",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 					src: zoomedImg,
 					alt: "عرض الصورة بالحجم الكامل",
@@ -59424,12 +60841,12 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 				})
 			}),
 			confirmSubmit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4",
+				className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs",
 				role: "dialog",
 				"aria-modal": "true",
 				"aria-labelledby": "submit-confirm-title",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#111827]",
+					className: "w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/[0.1] dark:bg-[#0F172A]",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 							id: "submit-confirm-title",
@@ -59437,31 +60854,31 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 							children: "تأكيد تسليم الامتحان"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "mt-1.5 text-xs text-slate-600 dark:text-slate-400",
-							children: "تأكد من مراجعة ملخص إجاباتك قبل الإرسال النهائي:"
+							className: "mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400",
+							children: "راجع ملخص إجاباتك أدناه قبل الإرسال النهائي واعتماد المحاولة:"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "mt-4 grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-center text-xs tabular-nums dark:border-slate-800 dark:bg-[#090E1A]",
+							className: "mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#EFF3F9] p-3 text-center text-xs tabular-nums dark:bg-[#131C31]",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 									className: "font-mono text-base font-bold text-emerald-700 dark:text-emerald-400",
 									children: answeredCount
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "text-slate-500 dark:text-slate-400",
+									className: "text-slate-600 dark:text-slate-400",
 									children: "تمت الإجابة"
 								})] }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 									className: "font-mono text-base font-bold text-rose-600 dark:text-rose-400",
 									children: unansweredCount
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "text-slate-500 dark:text-slate-400",
+									className: "text-slate-600 dark:text-slate-400",
 									children: "غير مجاب"
 								})] }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 									className: "font-mono text-base font-bold text-amber-600 dark:text-amber-400",
 									children: flaggedCount
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "text-slate-500 dark:text-slate-400",
+									className: "text-slate-600 dark:text-slate-400",
 									children: "معلّم للمراجعة"
 								})] })
 							]
@@ -59471,7 +60888,7 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								onClick: () => setConfirmSubmit(false),
-								className: "min-h-[40px] cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
+								className: "min-h-[42px] cursor-pointer rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/[0.12] dark:text-slate-300 dark:hover:bg-white/[0.06]",
 								children: "عودة للمراجعة"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
@@ -59480,7 +60897,7 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 									setConfirmSubmit(false);
 									triggerSubmit();
 								},
-								className: "min-h-[40px] cursor-pointer rounded-lg bg-emerald-700 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500",
+								className: "min-h-[42px] cursor-pointer rounded-xl bg-emerald-700 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50 dark:bg-emerald-600 dark:hover:bg-emerald-500",
 								children: "تأكيد التسليم النهائي"
 							})]
 						})
@@ -59488,12 +60905,12 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 				})
 			}),
 			confirmExit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4",
+				className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs",
 				role: "dialog",
 				"aria-modal": "true",
 				"aria-labelledby": "exit-confirm-title",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#111827]",
+					className: "w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/[0.1] dark:bg-[#0F172A]",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 							id: "exit-confirm-title",
@@ -59501,20 +60918,20 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 							children: "تأكيد الخروج من الامتحان"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "mt-2 text-sm text-slate-600 dark:text-slate-400",
-							children: "سيتم حفظ إجاباتك الحالية والوقت المتبقي مؤقتاً، لكن لن يتم احتساب درجة نهائية قبل التسليم."
+							className: "mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400",
+							children: endsAtMs ? "سيتم إنهاء عرض الأسئلة في هذه الصفحة، علماً أن محاولتك ومؤقتها الزمني مسجلان بالفعل." : "سيتم حفظ إجاباتك الحالية مؤقتاً، ولن تُحتسب درجة نهائية قبل التسليم."
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "mt-5 flex justify-end gap-3",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								onClick: () => setConfirmExit(false),
-								className: "min-h-[40px] cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
+								className: "min-h-[42px] cursor-pointer rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/[0.12] dark:text-slate-300 dark:hover:bg-white/[0.06]",
 								children: "متابعة الامتحان"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								onClick: onCancel,
-								className: "min-h-[40px] cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700",
+								className: "min-h-[42px] cursor-pointer rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700",
 								children: "تأكيد الخروج"
 							})]
 						})
@@ -59525,13 +60942,16 @@ function ExamRunner({ subject, studentName, studentUid, mode, questions, default
 	});
 }
 // src/components/ExamSetupModal.tsx
-function ExamSetupModal({ subject, defaultStudentName, isStaff = false, onClose, onStart }) {
+function ExamSetupModal({ subject, user, defaultStudentName, isStaff = false, studentAttempts, examUnlock, maintenanceMode, maintenanceMessage, onOpenStudentAccount, onResumeAttempt, onClose, onStart }) {
 	const [studentName, setStudentName] = (0, import_react.useState)(defaultStudentName);
 	const [unitFilter, setUnitFilter] = (0, import_react.useState)("all");
+	const [accessCode, setAccessCode] = (0, import_react.useState)("");
+	const [checking, setChecking] = (0, import_react.useState)(false);
 	const [error, setError] = (0, import_react.useState)(null);
 	(0, import_react.useEffect)(() => {
 		setStudentName(defaultStudentName);
 		setUnitFilter("all");
+		setAccessCode("");
 		setError(null);
 	}, [subject, defaultStudentName]);
 	(0, import_react.useEffect)(() => {
@@ -59545,9 +60965,47 @@ function ExamSetupModal({ subject, defaultStudentName, isStaff = false, onClose,
 	if (!subject) return null;
 	const isLocked = Boolean(subject.isLocked);
 	const selectedCount = selectExamQuestions(subject.questions, unitFilter).length;
-	const startSession = (staffBypassLock = false) => {
+	const maxAttempts = Number(subject.maxAttempts ?? 0);
+	const activeInProgress = user && !isStaff ? findActiveInProgressAttempt(studentAttempts, subject.id) : null;
+	const attemptCheck = computeRemainingAttempts({
+		maxAttempts,
+		usedAttempts: countConsumedAttempts(studentAttempts, subject.id, activeInProgress?.id),
+		extraAttempts: examUnlock?.extraAttempts ?? 0,
+		isBlocked: examUnlock?.isBlocked ?? false
+	});
+	const perStudentBlocked = Boolean(examUnlock?.isBlocked);
+	const needsLoginForLimits = !user && !isStaff && !isLocked && !perStudentBlocked && maxAttempts > 0;
+	const requiresCode = Boolean(subject.requiresAccessCode && subject.accessCodeHash && !isStaff);
+	const noAttemptsLeft = !isStaff && !attemptCheck.allowed;
+	const activeRemainingSec = activeInProgress?.endsAtMs ? Math.max(0, Math.ceil((activeInProgress.endsAtMs - Date.now()) / 1e3)) : 0;
+	const startSession = async (staffBypassLock = false) => {
+		setError(null);
+		if (maintenanceMode && !isStaff) {
+			setError(maintenanceMessage);
+			return;
+		}
 		if (isLocked && !staffBypassLock) {
 			setError(subject.lockReason || "هذا الامتحان مغلق حالياً من الإدارة ولا يمكن للطلاب الدخول إليه.");
+			return;
+		}
+		if (!isStaff && perStudentBlocked) {
+			setError("تم تقييد دخول حسابك إلى هذا الامتحان من قِبل الإدارة.");
+			return;
+		}
+		if (needsLoginForLimits) {
+			setError("هذا الامتحان محدد المحاولات؛ سجّل دخولك أولاً للمتابعة.");
+			return;
+		}
+		if (activeInProgress && !staffBypassLock && onResumeAttempt) {
+			onResumeAttempt(activeInProgress);
+			return;
+		}
+		if (noAttemptsLeft) {
+			setError(attemptCheck.reason || "تم استنفاد جميع المحاولات المسموحة.");
+			return;
+		}
+		if (selectedCount === 0) {
+			setError("لا توجد أسئلة متاحة حالياً في هذا النطاق.");
 			return;
 		}
 		const check = validateStudentName(staffBypassLock && !studentName.trim() ? "معاينة الإدارة" : studentName);
@@ -59555,7 +61013,22 @@ function ExamSetupModal({ subject, defaultStudentName, isStaff = false, onClose,
 			setError(check.error ?? "يرجى إدخال اسم صحيح.");
 			return;
 		}
-		setError(null);
+		if (requiresCode) {
+			if (!accessCode.trim()) {
+				setError("هذا الامتحان محمي بكود؛ يرجى إدخال كود الدخول السري.");
+				return;
+			}
+			setChecking(true);
+			try {
+				if (await hashExamAccessCode(subject.id, accessCode) !== subject.accessCodeHash) {
+					setError("كود الدخول غير صحيح. تأكد من الكود وحاول مجدداً.");
+					setChecking(false);
+					return;
+				}
+			} finally {
+				setChecking(false);
+			}
+		}
 		onStart({
 			subject,
 			studentName: staffBypassLock && !studentName.trim() ? "معاينة الإدارة" : studentName.trim(),
@@ -59564,12 +61037,12 @@ function ExamSetupModal({ subject, defaultStudentName, isStaff = false, onClose,
 			staffBypassLock
 		});
 	};
-	const handleSubmit = (e) => {
+	const handleSubmit = async (e) => {
 		e.preventDefault();
-		startSession(false);
+		await startSession(false);
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm",
+		className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm",
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "exam-setup-title",
@@ -59586,9 +61059,13 @@ function ExamSetupModal({ subject, defaultStudentName, isStaff = false, onClose,
 				className: "p-6",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 						className: "text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
-						children: "إعداد جلسة الامتحان"
+						children: [
+							subject.grade,
+							" · ",
+							subject.scopeLabel
+						]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 						id: "exam-setup-title",
 						className: "mt-1 text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]",
@@ -59605,41 +61082,48 @@ function ExamSetupModal({ subject, defaultStudentName, isStaff = false, onClose,
 					})]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
 					onSubmit: handleSubmit,
-					className: "mt-5 space-y-5",
+					className: "mt-5 space-y-4",
 					noValidate: true,
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-center text-xs dark:border-slate-800 dark:bg-[#090E1A]",
+							className: "grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-center text-xs sm:grid-cols-4 dark:border-slate-800 dark:bg-[#090E1A]",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-center justify-center gap-1 font-mono font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+									className: "flex items-center justify-center gap-1 font-mono font-bold text-[#0F172A] tabular-nums dark:text-[#F1F5F9]",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { className: "h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#60A5FA]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [subject.durationMinutes, " د"] })]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 									className: "text-[11px] text-slate-500 dark:text-slate-400",
-									children: "المدة المحددة"
+									children: "المدة الرسمية"
 								})] }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-center justify-center gap-1 font-mono font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
+									className: "flex items-center justify-center gap-1 font-mono font-bold text-[#1D4ED8] tabular-nums dark:text-[#60A5FA]",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: subject.totalMarks })]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 									className: "text-[11px] text-slate-500 dark:text-slate-400",
 									children: "الدرجة الكلية"
 								})] }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "font-mono font-bold text-emerald-700 dark:text-emerald-400",
+									className: "font-mono font-bold text-[#0F172A] tabular-nums dark:text-[#F1F5F9]",
 									children: selectedCount
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 									className: "text-[11px] text-slate-500 dark:text-slate-400",
 									children: "عدد الأسئلة"
+								})] }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "font-mono font-bold text-emerald-700 tabular-nums dark:text-emerald-400",
+									children: maxAttempts <= 0 ? "مفتوح" : attemptCheck.remaining === null ? "مفتوح" : `${attemptCheck.remaining} / ${attemptCheck.effectiveLimit}`
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "text-[11px] text-slate-500 dark:text-slate-400",
+									children: "المحاولات المتبقية"
 								})] })
 							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-[#090E1A] dark:text-slate-400",
+							className: "flex items-start gap-2 rounded-xl border border-blue-500/25 bg-blue-500/5 p-3 text-xs text-slate-700 dark:bg-blue-500/10 dark:text-slate-300",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, { className: "mt-0.5 h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#60A5FA]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 								"يعمل الامتحان بالنظام الرسمي الموقوت (",
 								subject.durationMinutes,
-								" دقيقة)، وتُعتمد النتيجة وتُعرض بعد تسليم الإجابات."
+								" دقيقة) مع حفظ الجلسة والعداد تلقائياً عند إعادة التحميل."
 							] })]
 						}),
 						isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -59652,13 +61136,61 @@ function ExamSetupModal({ subject, defaultStudentName, isStaff = false, onClose,
 								children: subject.lockReason || "أغلقت الإدارة هذا الامتحان مؤقتاً. لا يمكن لأي طالب الدخول حتى يتم فتحه."
 							})] })]
 						}),
-						(!isLocked || isStaff) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+						!isLocked && perStudentBlocked && !isStaff && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-700 dark:text-rose-300",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "font-bold",
+								children: "الحساب مقيد عن هذا الامتحان"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "mt-0.5",
+								children: "تم تقييد دخول حسابك إلى هذا الامتحان من قِبل الإدارة."
+							})] })]
+						}),
+						needsLoginForLimits && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserCheck, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "هذا الامتحان محدد المحاولات؛ سجل دخولك للمتابعة." })]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => {
+									onClose();
+									onOpenStudentAccount();
+								},
+								className: "cursor-pointer rounded-lg bg-[#1D4ED8] px-3 py-1.5 font-bold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+								children: "تسجيل الدخول"
+							})]
+						}),
+						activeInProgress && !isLocked && !perStudentBlocked && onResumeAttempt && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/40 bg-blue-500/10 p-3.5 text-xs text-blue-950 dark:text-blue-100",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-0.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "font-bold",
+									children: "لديك محاولة جارية لهذا الامتحان"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "font-mono text-[11px] tabular-nums opacity-90",
+									children: ["الوقت المتبقي على نفس الجلسة: ", formatCountdown(activeRemainingSec)]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									onClose();
+									onResumeAttempt(activeInProgress);
+								},
+								className: "inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-1.5 font-bold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
+									className: "h-3.5 w-3.5",
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استئناف المحاولة الجارية" })]
+							})]
+						}),
+						(!isLocked || isStaff) && !perStudentBlocked && !needsLoginForLimits && !noAttemptsLeft && !activeInProgress && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 								htmlFor: "student-name-input",
-								className: "block text-sm font-semibold text-[#0F172A] dark:text-[#F1F5F9]",
+								className: "block text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
 								children: "اسم الطالب"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 								id: "student-name-input",
 								type: "text",
 								value: studentName,
@@ -59666,59 +61198,81 @@ function ExamSetupModal({ subject, defaultStudentName, isStaff = false, onClose,
 									setStudentName(e.target.value);
 									if (error) setError(null);
 								},
-								placeholder: "مثال: أحمد محمد",
-								className: "mt-2 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
-							}),
-							error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								role: "alert",
-								className: "mt-1.5 text-xs font-medium text-red-600 dark:text-rose-400",
-								children: error
-							})
-						] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							htmlFor: "unit-filter-select",
-							className: "block text-sm font-semibold text-[#0F172A] dark:text-[#F1F5F9]",
-							children: [
-								"نطاق الأسئلة (",
-								selectedCount,
-								" سؤال)"
-							]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-							id: "unit-filter-select",
-							value: unitFilter,
-							onChange: (e) => setUnitFilter(e.target.value === "all" ? "all" : Number(e.target.value)),
-							className: "mt-2 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-								value: "all",
+								placeholder: "اكتب اسمك الكامل...",
+								className: "mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+							})] }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								htmlFor: "unit-filter-select",
+								className: "block text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
 								children: [
-									"المنهج كاملًا (",
-									subject.questions.length,
+									"نطاق الأسئلة (",
+									selectedCount,
 									" سؤال)"
 								]
-							}), subject.units.map((unitName, idx) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: idx + 1,
-								children: unitName
-							}, unitName))]
-						})] })] }),
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+								id: "unit-filter-select",
+								value: unitFilter,
+								onChange: (e) => setUnitFilter(e.target.value === "all" ? "all" : Number(e.target.value)),
+								className: "mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+									value: "all",
+									children: [
+										"المنهج كاملًا (",
+										subject.questions.length,
+										" سؤال)"
+									]
+								}), subject.units.map((unitName, idx) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: idx + 1,
+									children: unitName
+								}, unitName))]
+							})] }),
+							requiresCode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								htmlFor: "subject-access-code-input",
+								className: "mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyRound, { className: "h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#60A5FA]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "كود الدخول السري للمادة *" })]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								id: "subject-access-code-input",
+								type: "text",
+								dir: "ltr",
+								required: true,
+								value: accessCode,
+								onChange: (e) => {
+									setAccessCode(e.target.value);
+									if (error) setError(null);
+								},
+								placeholder: "أدخل كود الدخول...",
+								className: "min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+							})] })
+						] }),
+						noAttemptsLeft && !isLocked && !perStudentBlocked && !needsLoginForLimits && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TriangleAlert, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: attemptCheck.reason })]
+						}),
+						error && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							role: "alert",
+							className: "flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-medium text-rose-700 dark:text-rose-300",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TriangleAlert, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: error })]
+						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-4 dark:border-slate-800",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									onClick: onClose,
-									className: "min-h-[44px] cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
+									className: "min-h-[42px] cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800",
 									children: "إلغاء"
 								}),
 								isStaff && isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									onClick: () => startSession(true),
-									className: "min-h-[44px] cursor-pointer rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs font-bold text-[#1D4ED8] hover:bg-blue-500/20 dark:text-[#60A5FA]",
+									onClick: () => void startSession(true),
+									className: "min-h-[42px] cursor-pointer rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs font-bold text-[#1D4ED8] hover:bg-blue-500/20 dark:text-[#60A5FA]",
 									children: "معاينة إدارية (مغلق للطلاب)"
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								!activeInProgress && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "submit",
-									disabled: isLocked,
-									className: "min-h-[44px] cursor-pointer rounded-lg bg-[#1D4ED8] px-6 py-2 text-sm font-semibold text-white hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
-									children: isLocked ? "مغلق أمام الطلاب" : "بدء الامتحان الآن"
+									disabled: checking || isLocked || perStudentBlocked || needsLoginForLimits || noAttemptsLeft,
+									className: "inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg bg-[#1D4ED8] px-6 py-2 text-xs font-bold text-white hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
+									children: [isLocked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "h-3.5 w-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: checking ? "جارٍ التحقق..." : isLocked ? "مغلق أمام الطلاب" : "بدء الامتحان الآن" })]
 								})
 							]
 						})
@@ -59746,7 +61300,7 @@ var DEFAULT_STARTER_FAQS = [
 		id: "starter-3",
 		category: "الأمان والمحاولات",
 		question: "ماذا يحدث عند تفعيل كود الدخول أو انتهاء عدد المحاولات المسموحة؟",
-		answer: "الامتحانات المحمية بكود تتطلب إدخال الكود السري قبل البدء، وفي حال استنفاد المحاولات المحددة يمكنك التواصل مع المشرف لفتح محاولة إضافية لحسابك مباشرة."
+		answer: "الامتحانات المحمية بكود تتطلب إدخال الكود السري قبل البدء، وفي حال استنفاد المحاولات المحددة يمكنك التواصل مع المشرف عبر الدعم الفني المباشر لفتح محاولة إضافية لحسابك."
 	},
 	{
 		id: "starter-4",
@@ -59755,12 +61309,13 @@ var DEFAULT_STARTER_FAQS = [
 		answer: "عند تسجيل دخولك، يتم حفظ درجاتك وتفاصيل أدائك في الوحدات تلقائياً في سجل النتائج السحابي حتى تتمكن من مراجعتها من أي جهاز في أي وقت."
 	}
 ];
-function FaqSection({ faqs }) {
+function FaqSection({ faqs, useCustomFaqsOnly = false }) {
 	const published = (0, import_react.useMemo)(() => {
 		const active = faqs.filter((f) => f.isPublished);
 		if (active.length > 0) return [...active].sort((a, b) => a.orderIndex - b.orderIndex);
+		if (useCustomFaqsOnly) return [];
 		return DEFAULT_STARTER_FAQS;
-	}, [faqs]);
+	}, [faqs, useCustomFaqsOnly]);
 	const categories = (0, import_react.useMemo)(() => {
 		const set = /* @__PURE__ */ new Set(["الكل"]);
 		for (const item of published) if (item.category) set.add(item.category);
@@ -59772,10 +61327,11 @@ function FaqSection({ faqs }) {
 		if (selectedCategory === "الكل") return published;
 		return published.filter((item) => item.category === selectedCategory);
 	}, [published, selectedCategory]);
+	if (published.length === 0) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
 		id: "faq",
 		"aria-labelledby": "faq-heading",
-		className: "scroll-mt-20 border-b border-slate-200 bg-[#F1F5F9]/60 py-14 dark:border-slate-800/80 dark:bg-[#090E1A]",
+		className: "scroll-mt-20 border-b border-slate-200/80 bg-[#EFF3F9]/60 py-14 dark:border-white/[0.08] dark:bg-[#070B14]",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "mx-auto max-w-6xl px-4 sm:px-6",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -59795,7 +61351,7 @@ function FaqSection({ faqs }) {
 					children: categories.map((cat) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: () => setSelectedCategory(cat),
-						className: `min-h-[36px] cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${selectedCategory === cat ? "border-[#1D4ED8] bg-[#1D4ED8] text-white dark:border-[#2563EB] dark:bg-[#2563EB]" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-300"}`,
+						className: `min-h-[36px] cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${selectedCategory === cat ? "border-[#1D4ED8] bg-[#1D4ED8] text-white dark:border-[#2563EB] dark:bg-[#2563EB]" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#0F172A] dark:text-slate-300"}`,
 						children: cat
 					}, cat))
 				})]
@@ -59804,7 +61360,7 @@ function FaqSection({ faqs }) {
 				children: visibleItems.map((item) => {
 					const isOpen = openId === item.id;
 					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "overflow-hidden rounded-xl border border-slate-200 bg-white transition-colors dark:border-slate-800 dark:bg-[#111827]",
+						className: "overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xs transition-colors dark:border-white/[0.08] dark:bg-[#0F172A]",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							onClick: () => setOpenId(isOpen ? null : item.id),
@@ -59824,7 +61380,7 @@ function FaqSection({ faqs }) {
 								"aria-hidden": "true"
 							})]
 						}), isOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "border-t border-slate-100 bg-slate-50/70 px-5 py-4 text-sm leading-relaxed text-slate-700 dark:border-slate-800/80 dark:bg-[#0B1120] dark:text-slate-300",
+							className: "border-t border-slate-100 bg-[#F6F8FB] px-5 py-4 text-sm leading-relaxed text-slate-700 dark:border-white/[0.08] dark:bg-[#0B1120] dark:text-slate-300",
 							children: item.answer
 						})]
 					}, item.id);
@@ -59835,44 +61391,49 @@ function FaqSection({ faqs }) {
 }
 // src/components/Header.tsx
 function Header({ siteTitle, showFaqSection, showHistorySection, theme, isSignedIn, studentLabel, isStaff, supportBadgeCount = 0, onToggleTheme, onQuickStart, onOpenAccount, onOpenSupport, onOpenAdmin }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("header", {
-		className: "sticky top-0 z-30 border-b border-slate-200/90 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#090E1A]/90",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6",
+	const [mobileMenuOpen, setMobileMenuOpen] = (0, import_react.useState)(false);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+		className: "sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#070B14]/90",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:gap-8 sm:px-6",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 					href: "#top",
-					className: "min-w-0 shrink-0 truncate text-base font-extrabold tracking-tight text-[#0F172A] transition-colors hover:text-[#1D4ED8] dark:text-[#F1F5F9] dark:hover:text-[#60A5FA]",
-					children: siteTitle
+					className: "flex min-w-0 shrink-0 items-center gap-2.5 text-[#0F172A] transition-colors hover:text-[#1D4ED8] dark:text-[#F1F5F9] dark:hover:text-[#60A5FA]",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1D4ED8] text-white shadow-xs dark:bg-[#2563EB]",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GraduationCap, {
+							className: "h-5 w-5",
+							"aria-hidden": "true"
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "truncate text-sm font-extrabold tracking-tight sm:text-base",
+						children: siteTitle
+					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
 					"aria-label": "التنقل الرئيسي",
-					className: "hidden items-center gap-5 text-sm font-medium text-slate-600 lg:flex dark:text-slate-300",
+					className: "hidden items-center gap-7 text-sm font-semibold text-slate-600 lg:flex dark:text-slate-300",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
 							href: "#top",
-							className: "shrink-0 whitespace-nowrap underline-offset-4 transition-colors hover:text-[#1D4ED8] hover:underline dark:hover:text-[#60A5FA]",
+							className: "shrink-0 whitespace-nowrap transition-colors hover:text-[#1D4ED8] dark:hover:text-[#60A5FA]",
 							children: "الرئيسية"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
 							href: "#exams",
-							className: "shrink-0 whitespace-nowrap underline-offset-4 transition-colors hover:text-[#1D4ED8] hover:underline dark:hover:text-[#60A5FA]",
-							children: "المواد والامتحانات"
+							className: "shrink-0 whitespace-nowrap transition-colors hover:text-[#1D4ED8] dark:hover:text-[#60A5FA]",
+							children: "المكتبة والامتحانات"
 						}),
 						showFaqSection && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
 							href: "#faq",
-							className: "shrink-0 whitespace-nowrap underline-offset-4 transition-colors hover:text-[#1D4ED8] hover:underline dark:hover:text-[#60A5FA]",
+							className: "shrink-0 whitespace-nowrap transition-colors hover:text-[#1D4ED8] dark:hover:text-[#60A5FA]",
 							children: "الأسئلة الشائعة"
 						}),
 						showHistorySection && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
 							href: "#history",
-							className: "shrink-0 whitespace-nowrap underline-offset-4 transition-colors hover:text-[#1D4ED8] hover:underline dark:hover:text-[#60A5FA]",
+							className: "shrink-0 whitespace-nowrap transition-colors hover:text-[#1D4ED8] dark:hover:text-[#60A5FA]",
 							children: "سجل النتائج"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-							href: "#contact",
-							className: "shrink-0 whitespace-nowrap underline-offset-4 transition-colors hover:text-[#1D4ED8] hover:underline dark:hover:text-[#60A5FA]",
-							children: "تواصل معنا"
 						})
 					]
 				}),
@@ -59883,7 +61444,7 @@ function Header({ siteTitle, showFaqSection, showHistorySection, theme, isSigned
 							type: "button",
 							onClick: onOpenAdmin,
 							"aria-label": "فتح لوحة التحكم",
-							className: "hidden cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/35 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 sm:inline-flex dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/50",
+							className: "hidden cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/35 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 sm:inline-flex dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, {
 								className: "h-3.5 w-3.5",
 								"aria-hidden": "true"
@@ -59892,9 +61453,9 @@ function Header({ siteTitle, showFaqSection, showHistorySection, theme, isSigned
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							onClick: onOpenSupport,
-							"aria-label": "فتح الدعم الفني",
-							title: "الدعم الفني والمساعدة",
-							className: "relative inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-slate-100 dark:border-slate-700/80 dark:bg-[#111827] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]",
+							"aria-label": "فتح الدعم الفني المباشر",
+							title: "الدعم الفني المباشر",
+							className: "relative inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-[#F6F8FB] px-2.5 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-slate-100 dark:border-white/[0.1] dark:bg-[#0F172A] dark:text-[#F1F5F9] dark:hover:bg-[#162038]",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Headphones, {
 									className: "h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#60A5FA]",
@@ -59902,10 +61463,10 @@ function Header({ siteTitle, showFaqSection, showHistorySection, theme, isSigned
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "hidden md:inline",
-									children: "الدعم الفني"
+									children: "الدعم المباشر"
 								}),
 								supportBadgeCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-600 px-1 font-mono text-[10px] font-bold text-white",
+									className: "inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-600 px-1 font-mono text-[10px] font-bold text-white tabular-nums",
 									children: supportBadgeCount
 								})
 							]
@@ -59914,7 +61475,7 @@ function Header({ siteTitle, showFaqSection, showHistorySection, theme, isSigned
 							type: "button",
 							onClick: onOpenAccount,
 							"aria-label": isSignedIn ? `حسابي: ${studentLabel}` : "حساب الطالب",
-							className: "inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-slate-100 dark:border-slate-700/80 dark:bg-[#111827] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]",
+							className: "inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-[#F6F8FB] px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-slate-100 dark:border-white/[0.1] dark:bg-[#0F172A] dark:text-[#F1F5F9] dark:hover:bg-[#162038]",
 							children: [isSignedIn ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserCheck, {
 								className: "h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400",
 								"aria-hidden": "true"
@@ -59930,7 +61491,7 @@ function Header({ siteTitle, showFaqSection, showHistorySection, theme, isSigned
 							type: "button",
 							onClick: onToggleTheme,
 							"aria-label": theme === "dark" ? "التبديل إلى الوضع النهاري" : "التبديل إلى الوضع الليلي",
-							className: "inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700/80 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-[#1E293B]",
+							className: "inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-[#F6F8FB] text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/[0.1] dark:bg-[#0F172A] dark:text-slate-200 dark:hover:bg-[#162038]",
 							children: theme === "dark" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sun, {
 								className: "h-4 w-4 text-amber-400",
 								"aria-hidden": "true"
@@ -59942,13 +61503,72 @@ function Header({ siteTitle, showFaqSection, showHistorySection, theme, isSigned
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							onClick: onQuickStart,
-							className: "h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] sm:px-4 dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+							className: "hidden h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg bg-[#1D4ED8] px-4 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] sm:inline-flex sm:items-center dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 							children: "ابدأ الاختبار"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setMobileMenuOpen((v) => !v),
+							"aria-label": mobileMenuOpen ? "إغلاق القائمة" : "فتح القائمة",
+							"aria-expanded": mobileMenuOpen,
+							className: "inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-[#F6F8FB] text-slate-700 lg:hidden dark:border-white/[0.1] dark:bg-[#0F172A] dark:text-slate-200",
+							children: mobileMenuOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-4 w-4" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, { className: "h-4 w-4" })
 						})
 					]
 				})
 			]
-		})
+		}), mobileMenuOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "border-t border-slate-200 bg-white px-4 py-3 lg:hidden dark:border-white/[0.08] dark:bg-[#0B1120]",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
+				className: "flex flex-col gap-1 text-sm font-semibold text-slate-700 dark:text-slate-200",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						href: "#top",
+						onClick: () => setMobileMenuOpen(false),
+						className: "rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/70",
+						children: "الرئيسية"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						href: "#exams",
+						onClick: () => setMobileMenuOpen(false),
+						className: "rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/70",
+						children: "المكتبة والامتحانات"
+					}),
+					showFaqSection && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						href: "#faq",
+						onClick: () => setMobileMenuOpen(false),
+						className: "rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/70",
+						children: "الأسئلة الشائعة"
+					}),
+					showHistorySection && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						href: "#history",
+						onClick: () => setMobileMenuOpen(false),
+						className: "rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/70",
+						children: "سجل النتائج"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "mt-2 flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-white/[0.08]",
+						children: [isStaff && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: () => {
+								setMobileMenuOpen(false);
+								onOpenAdmin();
+							},
+							className: "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "لوحة الإدارة" })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => {
+								setMobileMenuOpen(false);
+								onQuickStart();
+							},
+							className: "flex-1 cursor-pointer rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white dark:bg-[#2563EB]",
+							children: "ابدأ الاختبار الآن"
+						})]
+					})
+				]
+			})
+		})]
 	});
 }
 // src/assets/images/hero_royal_academy_1796220375324.jpg
@@ -59956,11 +61576,14 @@ var hero_royal_academy_1796220375324_default = new URL("hero_royal_academy_17962
 // src/components/HeroSection.tsx
 function HeroSection({ portalSettings, totalSubjects, totalQuestions, physicsCount, financeCount, isSignedIn, isStaff, onStartPhysics, onOpenFilm, onOpenAccount, onOpenAdmin }) {
 	const [imgFailed, setImgFailed] = (0, import_react.useState)(false);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		id: "top",
-		className: "border-b border-slate-200 bg-gradient-to-b from-white via-[#F8FAFC] to-[#F1F5F9]/70 dark:border-slate-800/80 dark:from-[#0D1526] dark:via-[#090E1A] dark:to-[#090E1A]",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16",
+		className: "relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-white via-[#F6F8FB] to-[#EFF3F9]/60 dark:border-white/[0.08] dark:from-[#0B1221] dark:via-[#070B14] dark:to-[#070B14]",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			"aria-hidden": "true",
+			className: "pointer-events-none absolute -top-24 left-1/4 h-72 w-72 rounded-full bg-blue-500/8 blur-3xl dark:bg-blue-500/10"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "relative mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16",
 			children: [
 				portalSettings.maintenanceMode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "mb-8 flex items-start gap-3 rounded-2xl border border-amber-500/35 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200",
@@ -59999,18 +61622,25 @@ function HeroSection({ portalSettings, totalSubjects, totalQuestions, physicsCou
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex flex-wrap items-center gap-3 pt-2",
 									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										totalSubjects > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 											type: "button",
 											onClick: onStartPhysics,
-											className: "inline-flex min-h-[46px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl bg-[#1D4ED8] px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+											className: "inline-flex min-h-[46px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl bg-[#1D4ED8] px-6 py-2.5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BookOpen, {
 												className: "h-4 w-4",
 												"aria-hidden": "true"
 											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ابدأ الاختبار السريع" })]
+										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+											href: "#exams",
+											className: "inline-flex min-h-[46px] items-center gap-2 whitespace-nowrap rounded-xl bg-[#1D4ED8] px-6 py-2.5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BookOpen, {
+												className: "h-4 w-4",
+												"aria-hidden": "true"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تصفح المكتبة" })]
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 											href: "#exams",
-											className: "inline-flex min-h-[46px] items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#0F172A] transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]",
+											className: "inline-flex min-h-[46px] items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300/90 bg-white px-5 py-2.5 text-sm font-semibold text-[#0F172A] transition-colors hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#0F172A] dark:text-[#F1F5F9] dark:hover:bg-[#162038]",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تصفح المواد والامتحانات" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, {
 												className: "h-4 w-4",
 												"aria-hidden": "true"
@@ -60029,7 +61659,7 @@ function HeroSection({ portalSettings, totalSubjects, totalQuestions, physicsCou
 								})
 							]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex flex-wrap items-center gap-4 border-t border-slate-200/90 pt-5 text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400",
+							className: "flex flex-wrap items-center gap-4 border-t border-slate-200/80 pt-5 text-xs text-slate-500 dark:border-white/[0.08] dark:text-slate-400",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: portalSettings.footerAttribution }),
 								!isSignedIn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -60061,7 +61691,7 @@ function HeroSection({ portalSettings, totalSubjects, totalQuestions, physicsCou
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "lg:col-span-5",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "relative h-60 overflow-hidden rounded-2xl border border-slate-200 bg-[#0F172A] shadow-md sm:h-72 lg:h-full lg:min-h-[340px] dark:border-slate-800",
+							className: "relative h-60 overflow-hidden rounded-2xl border border-slate-200/80 bg-[#0F172A] shadow-md sm:h-72 lg:h-full lg:min-h-[340px] dark:border-white/[0.08]",
 							children: [
 								!imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 									src: hero_royal_academy_1796220375324_default,
@@ -60070,13 +61700,13 @@ function HeroSection({ portalSettings, totalSubjects, totalQuestions, physicsCou
 									onError: () => setImgFailed(true),
 									className: "h-full w-full object-cover"
 								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0F172A] to-[#090E1A] p-6 text-center",
+									className: "flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0F172A] to-[#070B14] p-6 text-center",
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 										className: "text-lg font-semibold text-[#60A5FA]",
 										children: portalSettings.siteTitle
 									})
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "absolute inset-0 bg-gradient-to-t from-[#090E1A]/90 via-[#090E1A]/30 to-transparent" }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "absolute inset-0 bg-gradient-to-t from-[#070B14]/95 via-[#070B14]/35 to-transparent" }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "absolute inset-x-0 bottom-0 p-5 text-white",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -60084,7 +61714,7 @@ function HeroSection({ portalSettings, totalSubjects, totalQuestions, physicsCou
 										children: "رحلتك نحو التفوق تبدأ باختيارك"
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 										className: "mt-1 text-base font-semibold text-slate-100",
-										children: "أسئلة اختيارية ومقالية بالصور · حماية متقدمة · حفظ سحابي فوري"
+										children: "أسئلة اختيارية ومقالية بالصور · نظام محاولات محكم · دعم مباشر"
 									})]
 								})
 							]
@@ -60092,7 +61722,7 @@ function HeroSection({ portalSettings, totalSubjects, totalQuestions, physicsCou
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mt-10 grid grid-cols-2 divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs sm:grid-cols-4 sm:divide-x sm:divide-y-0 sm:divide-x-reverse dark:divide-slate-800 dark:border-slate-800 dark:bg-[#111827]",
+					className: "mt-10 grid grid-cols-2 divide-y divide-slate-200/80 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs sm:grid-cols-4 sm:divide-x sm:divide-y-0 sm:divide-x-reverse dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-[#0F172A]",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "p-5",
@@ -60118,41 +61748,41 @@ function HeroSection({ portalSettings, totalSubjects, totalQuestions, physicsCou
 							className: "p-5",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								className: "font-mono text-2xl font-bold text-[#0F172A] tabular-nums dark:text-[#F1F5F9]",
-								children: physicsCount
+								children: physicsCount > 0 ? physicsCount : "تلقائي + يدوي"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								className: "mt-1 text-xs font-medium text-slate-600 dark:text-slate-400",
-								children: "أسئلة الفيزياء"
+								children: physicsCount > 0 ? "أسئلة الفيزياء" : "تصحيح المقالي والاختياري"
 							})]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "p-5",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								className: "font-mono text-2xl font-bold text-[#0F172A] tabular-nums dark:text-[#F1F5F9]",
-								children: financeCount
+								children: financeCount > 0 ? financeCount : "دعم مباشر"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								className: "mt-1 text-xs font-medium text-slate-600 dark:text-slate-400",
-								children: "أسئلة الثقافة المالية"
+								children: financeCount > 0 ? "أسئلة الثقافة المالية" : "تواصل فوري ومحادثة حية"
 							})]
 						})
 					]
 				})
 			]
-		})
+		})]
 	});
 }
 // src/components/ResultsHistorySection.tsx
-function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
+function ResultsHistorySection({ history, customExams = [], isSignedIn, onOpenAccount }) {
 	const [expandedId, setExpandedId] = (0, import_react.useState)(null);
 	const [zoomedImg, setZoomedImg] = (0, import_react.useState)(null);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		id: "history",
-		className: "scroll-mt-20 border-b border-slate-200 bg-white py-14 dark:border-slate-800/80 dark:bg-[#0B1120]",
+		className: "scroll-mt-20 border-b border-slate-200/80 bg-white py-14 dark:border-white/[0.08] dark:bg-[#0B1120]",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "mx-auto max-w-6xl px-4 sm:px-6",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "flex flex-wrap items-end justify-between gap-4",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
+					className: "text-xs font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
 					children: "متابعة التقدم الدراسي"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 					className: "mt-1 text-2xl font-bold text-[#0F172A] sm:text-3xl dark:text-[#F1F5F9]",
@@ -60168,7 +61798,7 @@ function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						onClick: onOpenAccount,
-						className: "inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111827] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]",
+						className: "inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#0F172A] dark:text-[#F1F5F9] dark:hover:bg-[#162038]",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogIn, {
 							className: "h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#60A5FA]",
 							"aria-hidden": "true"
@@ -60176,17 +61806,17 @@ function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
 					})
 				})]
 			}), history.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mt-6 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-8 text-center dark:border-slate-800 dark:bg-[#111827]",
+				className: "mt-6 rounded-2xl border border-slate-200/80 bg-[#F6F8FB] p-8 text-center dark:border-white/[0.08] dark:bg-[#0F172A]",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "text-sm text-slate-600 dark:text-slate-400",
 					children: "لم تُنهِ أي امتحان بعد. بمجرد تسليم أول اختبار ستُحفظ درجتك ونسبتك هنا تلقائياً."
 				})
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mt-6 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-[#111827]",
+				className: "mt-6 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-xs dark:border-white/[0.08] dark:bg-[#0F172A]",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
 					className: "w-full text-right text-sm",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", {
-						className: "border-b border-slate-200 bg-slate-50/80 text-xs text-slate-500 dark:border-slate-800 dark:bg-[#0F172A] dark:text-slate-400",
+						className: "border-b border-slate-200/80 bg-[#F6F8FB] text-xs text-slate-500 dark:border-white/[0.08] dark:bg-[#070B14] dark:text-slate-400",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
 								className: "px-4 py-3 font-semibold",
@@ -60218,14 +61848,15 @@ function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
 							})
 						] })
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", {
-						className: "divide-y divide-slate-200 dark:divide-slate-800/80",
+						className: "divide-y divide-slate-200/80 dark:divide-white/[0.08]",
 						children: history.map((item) => {
 							const hasEssayDetails = Boolean(item.essaySubmissions && item.essaySubmissions.length > 0);
 							const isExpanded = expandedId === item.id;
 							const isPending = item.reviewStatus === "pending";
 							const isReviewed = item.reviewStatus === "reviewed";
+							const isExternalLaunch = isExternalLaunchAttempt(item, customExams);
 							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
-								className: "transition-colors hover:bg-slate-50/60 dark:hover:bg-[#172136]/60",
+								className: "transition-colors hover:bg-slate-50/70 dark:hover:bg-[#162038]/60",
 								children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "px-4 py-3.5 font-semibold text-[#0F172A] dark:text-[#F1F5F9]",
@@ -60237,7 +61868,10 @@ function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "px-4 py-3.5 text-xs",
-										children: isPending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										children: isExternalLaunch ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "font-medium text-[#1D4ED8] dark:text-[#60A5FA]",
+											children: "امتحان خارجي / HTML"
+										}) : isPending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 											className: "inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, {
 												className: "h-3.5 w-3.5",
@@ -60260,7 +61894,10 @@ function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "px-4 py-3.5 font-mono text-slate-800 tabular-nums dark:text-slate-200",
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										children: isExternalLaunch ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-xs font-sans text-slate-500 dark:text-slate-400",
+											children: "تم الفتح"
+										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 											dir: "ltr",
 											children: [
 												item.score,
@@ -60269,17 +61906,20 @@ function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
 											]
 										})
 									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", {
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "px-4 py-3.5 font-mono font-bold text-[#1D4ED8] tabular-nums dark:text-[#60A5FA]",
-										children: [
+										children: isExternalLaunch ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-xs font-sans text-slate-400 dark:text-slate-500",
+											children: "—"
+										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 											isPending ? "مبدئي " : "",
 											item.percentage,
 											"%"
-										]
+										] })
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "px-4 py-3.5 font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400",
-										children: formatCountdown(item.durationSeconds)
+										children: isExternalLaunch ? "—" : formatCountdown(item.durationSeconds)
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "px-4 py-3.5 text-xs",
@@ -60301,14 +61941,14 @@ function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
 									})
 								]
 							}), isExpanded && hasEssayDetails && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", {
-								className: "bg-slate-50/80 dark:bg-[#090E1A]",
+								className: "bg-[#F6F8FB] dark:bg-[#070B14]",
 								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 									colSpan: 7,
 									className: "p-5",
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "space-y-4",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400",
+											className: "flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3 text-xs text-slate-600 dark:border-white/[0.08] dark:text-slate-400",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 												"درجة الأسئلة الموضوعية:",
 												" ",
@@ -60329,7 +61969,7 @@ function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 											className: "grid grid-cols-1 gap-3 md:grid-cols-2",
 											children: (item.essaySubmissions ?? []).map((sub, sIdx) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-800 dark:bg-[#111827]",
+												className: "space-y-2 rounded-xl border border-slate-200/80 bg-white p-4 text-xs dark:border-white/[0.08] dark:bg-[#0F172A]",
 												children: [
 													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 														className: "flex items-center justify-between gap-2",
@@ -60361,7 +62001,7 @@ function ResultsHistorySection({ history, isSignedIn, onOpenAccount }) {
 														alt: "إجابتك المرفقة",
 														variant: "diagram",
 														onClick: () => setZoomedImg(sub.answerImageUrl ?? null),
-														className: "max-h-36 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-slate-700"
+														className: "max-h-36 cursor-zoom-in rounded-lg border border-slate-200 object-contain dark:border-white/[0.1]"
 													}),
 													sub.teacherNote && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 														className: "rounded-lg bg-emerald-500/10 p-2.5 text-emerald-800 dark:text-emerald-300",
@@ -61161,13 +62801,13 @@ function SubjectExamsModal({ builtInSubject, customSubject, linkedExams, onClose
 		"aria-labelledby": "subject-exams-modal-title",
 		className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#111827]",
+			className: "flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl dark:border-white/[0.1] dark:bg-[#0F172A]",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-5 dark:border-slate-800",
+				className: "flex items-start justify-between gap-4 border-b border-slate-200/80 px-6 py-5 dark:border-white/[0.08]",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex items-start gap-3.5",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-[#090E1A]",
+						className: "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-[#F6F8FB] dark:border-white/[0.1] dark:bg-[#070B14]",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SubjectIcon, { iconKey: customSubject ? customSubject.iconKey : "book" })
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 						className: "text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
@@ -61185,7 +62825,7 @@ function SubjectExamsModal({ builtInSubject, customSubject, linkedExams, onClose
 					type: "button",
 					onClick: onClose,
 					"aria-label": "إغلاق نافذة امتحانات المادة",
-					className: "cursor-pointer rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800",
+					className: "cursor-pointer rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#162038]",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-5 w-5" })
 				})]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -61194,10 +62834,10 @@ function SubjectExamsModal({ builtInSubject, customSubject, linkedExams, onClose
 					coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 						src: coverImageUrl,
 						alt: title,
-						className: "max-h-52 w-full rounded-xl border border-slate-200 object-cover dark:border-slate-800"
+						className: "max-h-52 w-full rounded-xl border border-slate-200/80 object-cover dark:border-white/[0.08]"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-[#090E1A] dark:text-slate-300",
+						className: "rounded-xl border border-slate-200/80 bg-[#F6F8FB] p-4 text-sm leading-relaxed text-slate-700 dark:border-white/[0.08] dark:bg-[#070B14] dark:text-slate-300",
 						children: description
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -61212,7 +62852,7 @@ function SubjectExamsModal({ builtInSubject, customSubject, linkedExams, onClose
 								]
 							}),
 							builtInSubject && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex flex-col justify-between gap-4 rounded-xl border border-[#1D4ED8]/30 bg-blue-50/60 p-4 sm:flex-row sm:items-center dark:border-blue-500/30 dark:bg-[#090E1A]",
+								className: "flex flex-col justify-between gap-4 rounded-xl border border-[#1D4ED8]/30 bg-blue-50/60 p-4 sm:flex-row sm:items-center dark:border-blue-500/30 dark:bg-[#070B14]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "space-y-1",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -61253,7 +62893,7 @@ function SubjectExamsModal({ builtInSubject, customSubject, linkedExams, onClose
 										onClose();
 										onStartBuiltInSubject(builtInSubject);
 									},
-									className: "inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
+									className: "inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 									children: [builtInSubject.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, {
 										className: "h-3.5 w-3.5",
 										"aria-hidden": "true"
@@ -61261,16 +62901,16 @@ function SubjectExamsModal({ builtInSubject, customSubject, linkedExams, onClose
 								})]
 							}),
 							linkedExams.length === 0 && !builtInSubject ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#090E1A] dark:text-slate-400",
+								className: "rounded-xl border border-slate-200/80 bg-[#F6F8FB] p-8 text-center text-sm text-slate-500 dark:border-white/[0.08] dark:bg-[#070B14] dark:text-slate-400",
 								children: "لم تُضف امتحانات داخل هذه المادة بعد. يمكنك متابعتها فور نشرها من الإدارة."
 							}) : linkedExams.map((exam) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-[#1D4ED8]/45 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-[#090E1A] dark:hover:border-blue-500/45",
+								className: "flex flex-col justify-between gap-4 rounded-xl border border-slate-200/80 bg-white p-4 transition-colors hover:border-[#1D4ED8]/45 sm:flex-row sm:items-center dark:border-white/[0.08] dark:bg-[#070B14] dark:hover:border-blue-500/45",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex min-w-0 flex-1 items-start gap-3",
 									children: [exam.coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 										src: exam.coverImageUrl,
 										alt: exam.title,
-										className: "h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-800"
+										className: "h-16 w-20 shrink-0 rounded-lg border border-slate-200/80 object-cover dark:border-white/[0.08]"
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "min-w-0 space-y-1.5",
 										children: [
@@ -61362,7 +63002,7 @@ function SubjectExamsModal({ builtInSubject, customSubject, linkedExams, onClose
 										onClose();
 										onLaunchCustomExam(exam);
 									},
-									className: "inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#3B82F6]",
+									className: "inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 									children: [
 										exam.sourceType === "link" && !exam.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExternalLink, {
 											className: "h-3.5 w-3.5",
@@ -61470,14 +63110,15 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 	const literaryCount = subjects.filter((s) => !s.isOriginalRepo).length + publishedCustomSubjects.filter((s) => s.track === "literary").length + standaloneCustomExams.filter((e) => e.track === "literary").length;
 	const allCount = subjects.length + publishedCustomSubjects.length + standaloneCustomExams.length;
 	const getBestAttempt = (subjectId) => {
-		const attempts = history.filter((h) => h.subjectId === subjectId || h.customExamId === subjectId);
+		const attempts = history.filter((h) => (h.subjectId === subjectId || h.customExamId === subjectId) && !isExternalLaunchAttempt(h, customExams));
 		if (attempts.length === 0) return null;
 		return attempts.reduce((best, curr) => curr.percentage > best.percentage ? curr : best);
 	};
+	const hasOpenedExternal = (examId) => history.some((h) => (h.subjectId === examId || h.customExamId === examId) && isExternalLaunchAttempt(h, customExams));
 	const hasNoVisibleItems = visibleSubjects.length === 0 && visibleCustomSubjects.length === 0 && visibleStandaloneExams.length === 0;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
 		id: "exams",
-		className: "scroll-mt-20 border-b border-slate-200 bg-[#F8FAFC] py-14 dark:border-slate-800/80 dark:bg-[#090E1A]",
+		className: "scroll-mt-20 border-b border-slate-200/80 bg-[#F6F8FB] py-14 dark:border-white/[0.08] dark:bg-[#070B14]",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "mx-auto max-w-6xl px-4 sm:px-6",
 			children: [
@@ -61489,12 +63130,12 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 						className: "mt-1 text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl dark:text-[#F1F5F9]",
 						children: "بنوك الأسئلة والامتحانات التفاعلية"
-					})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					})] }), allCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex flex-col gap-3 sm:flex-row sm:items-center",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							role: "group",
 							"aria-label": "تصفية المواد",
-							className: "inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-[#111827]",
+							className: "inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white p-1 dark:border-white/[0.08] dark:bg-[#0F172A]",
 							children: [
 								{
 									id: "all",
@@ -61511,7 +63152,7 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 							].map((tab) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								onClick: () => setTrack(tab.id),
-								className: `shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors ${track === tab.id ? "bg-white text-[#0F172A] shadow-xs dark:bg-[#2563EB] dark:text-white" : "text-slate-600 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-[#F1F5F9]"}`,
+								className: `shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors ${track === tab.id ? "bg-[#1D4ED8] text-white shadow-xs dark:bg-[#2563EB]" : "text-slate-600 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-[#F1F5F9]"}`,
 								children: tab.label
 							}, tab.id))
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -61532,14 +63173,14 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 									value: query,
 									onChange: (e) => setQuery(e.target.value),
 									placeholder: "ابحث عن مادة أو امتحان...",
-									className: "min-h-[40px] w-full rounded-xl border border-slate-200 bg-white pr-9 pl-3 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none sm:w-60 dark:border-slate-700/80 dark:bg-[#111827] dark:text-[#F1F5F9] dark:focus:border-[#3B82F6]"
+									className: "min-h-[40px] w-full rounded-xl border border-slate-200/90 bg-white pr-9 pl-3 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none sm:w-60 dark:border-white/[0.08] dark:bg-[#0F172A] dark:text-[#F1F5F9] dark:focus:border-[#3B82F6]"
 								})
 							]
 						})]
 					})]
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-[#111827]",
+				allCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 dark:border-white/[0.08] dark:bg-[#0F172A]",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 						className: "inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
@@ -61558,7 +63199,7 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 							id: "exams-sort-select",
 							value: sortBy,
 							onChange: (e) => setSortBy(e.target.value),
-							className: "rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9]",
+							className: "rounded-lg border border-slate-200 bg-[#F6F8FB] px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-white/[0.1] dark:bg-[#070B14] dark:text-[#F1F5F9]",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 									value: "default",
@@ -61576,8 +63217,27 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 						})]
 					})]
 				}),
-				hasNoVisibleItems ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mt-8 rounded-2xl border border-slate-200 bg-white p-10 text-center dark:border-slate-800 dark:bg-[#111827]",
+				allCount === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mt-8 rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-xs dark:border-white/[0.08] dark:bg-[#0F172A]",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#1D4ED8] dark:bg-blue-950/60 dark:text-[#60A5FA]",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BookOpen, {
+								className: "h-6 w-6",
+								"aria-hidden": "true"
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+							className: "mt-4 text-lg font-bold text-[#0F172A] dark:text-[#F1F5F9]",
+							children: "المكتبة فارغة حالياً"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "mx-auto mt-1.5 max-w-md text-sm text-slate-600 dark:text-slate-400",
+							children: "لا توجد مواد أو امتحانات منشورة في المكتبة الآن. يمكن للإدارة إضافة مواد وامتحانات جديدة أو استعادة المواد الافتراضية من لوحة التحكم."
+						})
+					]
+				}) : hasNoVisibleItems ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mt-8 rounded-2xl border border-slate-200/80 bg-white p-10 text-center dark:border-white/[0.08] dark:bg-[#0F172A]",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 						className: "text-sm text-slate-600 dark:text-slate-400",
 						children: "لا توجد مواد أو امتحانات مطابقة لبحثك. جرّب مسح نص البحث أو اختيار «الكل»."
@@ -61589,7 +63249,7 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 							setOnlyAvailable(false);
 							setSortBy("default");
 						},
-						className: "mt-4 cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 dark:border-slate-700 dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]",
+						className: "mt-4 cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 dark:border-white/[0.12] dark:text-[#F1F5F9] dark:hover:bg-[#162038]",
 						children: "إعادة ضبط التصفية"
 					})]
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -61600,11 +63260,11 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 							const linked = linkedExamsBySubjectId.get(subject.id) ?? [];
 							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
 								"data-testid": `subject-card-${subject.id}`,
-								className: "flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 hover:shadow-md dark:border-slate-800 dark:bg-[#111827] dark:hover:border-blue-500/45",
+								className: "flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 hover:shadow-md dark:border-white/[0.08] dark:bg-[#0F172A] dark:hover:border-blue-500/45",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [subject.imageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 									src: subject.imageUrl,
 									alt: subject.title,
-									className: "h-40 w-full border-b border-slate-200 object-cover dark:border-slate-800"
+									className: "h-40 w-full border-b border-slate-200/80 object-cover dark:border-white/[0.08]"
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "p-6 pb-4",
 									children: [
@@ -61663,33 +63323,47 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 												})] })
 											]
 										}),
-										(best || subject.isLocked) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "mt-3 space-y-1.5",
-											children: [subject.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-												className: "inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, {
-													className: "h-3.5 w-3.5",
-													"aria-hidden": "true"
-												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "مغلق مؤقتاً من الإدارة" })]
-											}), best && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-700 tabular-nums dark:text-emerald-400",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-													className: "inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px]",
-													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, {
-														className: "h-3 w-3",
+										(best || subject.isLocked || subject.requiresAccessCode || (subject.maxAttempts ?? 0) > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "mt-3 flex flex-wrap items-center gap-2.5 text-xs font-semibold",
+											children: [
+												subject.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+													className: "inline-flex items-center gap-1 text-rose-600 dark:text-rose-400",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, {
+														className: "h-3.5 w-3.5",
 														"aria-hidden": "true"
-													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تم الحل مسبقاً" })]
-												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-													"أعلى نتيجة: ",
-													best.percentage,
-													"% (",
-													best.score,
-													" /",
-													" ",
-													best.maxScore,
-													")"
-												] })]
-											})]
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "مغلق مؤقتاً" })]
+												}),
+												subject.requiresAccessCode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+													className: "inline-flex items-center gap-1 text-[#1D4ED8] dark:text-[#60A5FA]",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyRound, {
+														className: "h-3.5 w-3.5",
+														"aria-hidden": "true"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "بكود دخول" })]
+												}),
+												(subject.maxAttempts ?? 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+													className: "text-slate-600 tabular-nums dark:text-slate-300",
+													children: [
+														"حد ",
+														subject.maxAttempts,
+														" محاولة"
+													]
+												}),
+												best && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+													className: "inline-flex items-center gap-1 text-emerald-700 tabular-nums dark:text-emerald-400",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, {
+														className: "h-3.5 w-3.5",
+														"aria-hidden": "true"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+														"تم الحل · أعلى نتيجة ",
+														best.percentage,
+														"% (",
+														best.score,
+														" / ",
+														best.maxScore,
+														")"
+													] })]
+												})
+											]
 										})
 									]
 								})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -61697,7 +63371,7 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: () => onSelectSubject(subject, linked),
-										className: "inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+										className: "inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 										children: [subject.isLocked && linked.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, {
 											className: "h-4 w-4",
 											"aria-hidden": "true"
@@ -61710,11 +63384,11 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 							const linked = linkedExamsBySubjectId.get(subj.id) ?? [];
 							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
 								"data-testid": `custom-subject-card-${subj.id}`,
-								className: "flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 hover:shadow-md dark:border-slate-800 dark:bg-[#111827] dark:hover:border-blue-500/45",
+								className: "flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 hover:shadow-md dark:border-white/[0.08] dark:bg-[#0F172A] dark:hover:border-blue-500/45",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [subj.coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 									src: subj.coverImageUrl,
 									alt: subj.title,
-									className: "h-40 w-full border-b border-slate-200 object-cover dark:border-slate-800"
+									className: "h-40 w-full border-b border-slate-200/80 object-cover dark:border-white/[0.08]"
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "p-6 pb-4",
 									children: [
@@ -61761,7 +63435,7 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: () => onSelectCustomSubject(subj, linked),
-										className: "inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+										className: "inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderOpen, {
 											className: "h-4 w-4",
 											"aria-hidden": "true"
@@ -61772,13 +63446,14 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 						}),
 						visibleStandaloneExams.map((exam) => {
 							const bestExamAttempt = getBestAttempt(exam.id);
+							const openedExternal = !bestExamAttempt && hasOpenedExternal(exam.id);
 							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
 								"data-testid": `custom-exam-card-${exam.id}`,
-								className: "flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 hover:shadow-md dark:border-slate-800 dark:bg-[#111827] dark:hover:border-blue-500/45",
+								className: "flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 hover:shadow-md dark:border-white/[0.08] dark:bg-[#0F172A] dark:hover:border-blue-500/45",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [exam.coverImageUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResolvedImage, {
 									src: exam.coverImageUrl,
 									alt: exam.title,
-									className: "h-40 w-full border-b border-slate-200 object-cover dark:border-slate-800"
+									className: "h-40 w-full border-b border-slate-200/80 object-cover dark:border-white/[0.08]"
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "p-6 pb-4",
 									children: [
@@ -61834,22 +63509,29 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [exam.durationMinutes, " دقيقة"] })
 											]
 										}),
-										(bestExamAttempt || exam.isLocked || exam.requiresAccessCode || exam.maxAttempts > 0 || !checkExamScheduleWindow({
+										(bestExamAttempt || openedExternal || exam.isLocked || exam.requiresAccessCode || exam.maxAttempts > 0 || !checkExamScheduleWindow({
 											availableFromMs: exam.availableFromMs,
 											availableUntilMs: exam.availableUntilMs
 										}).open) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 											className: "mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]",
 											children: [
 												bestExamAttempt && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-													className: "inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-400",
+													className: "inline-flex items-center gap-1 text-emerald-700 tabular-nums dark:text-emerald-400",
 													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, {
-														className: "h-3 w-3",
+														className: "h-3.5 w-3.5",
 														"aria-hidden": "true"
 													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 														"تم الحل مسبقاً (",
 														bestExamAttempt.percentage,
 														"%)"
 													] })]
+												}),
+												openedExternal && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+													className: "inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, {
+														className: "h-3.5 w-3.5",
+														"aria-hidden": "true"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تم الفتح مسبقاً" })]
 												}),
 												exam.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 													className: "inline-flex items-center gap-1 text-rose-600 dark:text-rose-400",
@@ -61873,7 +63555,7 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "يتطلب كود دخول" })]
 												}),
 												exam.maxAttempts > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-													className: "tabular-nums",
+													className: "tabular-nums text-slate-600 dark:text-slate-300",
 													children: [
 														"الحد الأقصى: ",
 														exam.maxAttempts,
@@ -61888,7 +63570,7 @@ function SubjectsGrid({ subjects, customSubjects, customExams, history, onSelect
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: () => onSelectCustomExam(exam),
-										className: "inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
+										className: "inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
 										children: [
 											exam.sourceType === "link" && !exam.isLocked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExternalLink, {
 												className: "h-4 w-4",
@@ -61920,11 +63602,11 @@ var CATEGORY_LABELS = {
 };
 var STATUS_META = {
 	open: {
-		label: "جديدة — بانتظار الرد",
+		label: "مباشر · مفتوحة",
 		cls: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
 	},
 	in_progress: {
-		label: "قيد المتابعة",
+		label: "جاري المتابعة",
 		cls: "border-blue-500/30 bg-blue-500/10 text-[#1D4ED8] dark:text-[#60A5FA]"
 	},
 	resolved: {
@@ -61938,17 +63620,33 @@ function toWhatsAppDigits(phone) {
 	if (digits.startsWith("01") && digits.length === 11) return `2${digits}`;
 	return digits;
 }
-function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClose }) {
-	const [tab, setTab] = (0, import_react.useState)("new");
+function formatMessageTime(ms) {
+	if (!ms) return "الآن";
+	try {
+		return new Date(ms).toLocaleTimeString("ar-EG", {
+			hour: "2-digit",
+			minute: "2-digit"
+		});
+	} catch {
+		return "";
+	}
+}
+function SupportModal({ open, user, studentProfile, supportPhone, tickets, onOpenAccount, onClose }) {
+	const [selectedTicketId, setSelectedTicketId] = (0, import_react.useState)("new");
 	const [senderName, setSenderName] = (0, import_react.useState)("");
 	const [contactPhone, setContactPhone] = (0, import_react.useState)("");
 	const [senderEmail, setSenderEmail] = (0, import_react.useState)("");
 	const [category, setCategory] = (0, import_react.useState)("exam_issue");
 	const [subject, setSubject] = (0, import_react.useState)("");
 	const [message, setMessage] = (0, import_react.useState)("");
+	const [chatMessages, setChatMessages] = (0, import_react.useState)([]);
+	const [chatLoading, setChatLoading] = (0, import_react.useState)(false);
+	const [chatDraft, setChatDraft] = (0, import_react.useState)("");
+	const [sendingChat, setSendingChat] = (0, import_react.useState)(false);
 	const [submitting, setSubmitting] = (0, import_react.useState)(false);
 	const [errors, setErrors] = (0, import_react.useState)([]);
 	const [notice, setNotice] = (0, import_react.useState)(null);
+	const messagesEndRef = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
 		if (!open) return;
 		setSenderName(studentProfile?.displayName || user?.displayName || "");
@@ -61956,10 +63654,13 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 		setSenderEmail(studentProfile?.email || user?.email || "");
 		setErrors([]);
 		setNotice(null);
+		if (user && tickets.length > 0) setSelectedTicketId((prev) => prev !== "new" && tickets.some((t) => t.id === prev) ? prev : tickets[0].id);
+		else setSelectedTicketId("new");
 	}, [
 		open,
 		studentProfile,
-		user
+		user,
+		tickets
 	]);
 	(0, import_react.useEffect)(() => {
 		if (!open) return;
@@ -61969,9 +63670,74 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [open, onClose]);
+	const activeTicket = (0, import_react.useMemo)(() => tickets.find((t) => t.id === selectedTicketId) ?? null, [tickets, selectedTicketId]);
+	(0, import_react.useEffect)(() => {
+		if (!open || !user || !activeTicket) {
+			setChatMessages([]);
+			setChatLoading(false);
+			return;
+		}
+		setChatLoading(true);
+		const unsub = onSnapshot(query(collection(db, "support_tickets", activeTicket.id, "messages"), orderBy("createdAt", "asc")), (snap) => {
+			const items = snap.docs.map((d) => {
+				const data = d.data();
+				return {
+					id: d.id,
+					ticketId: String(data.ticketId ?? activeTicket.id),
+					senderRole: data.senderRole === "staff" ? "staff" : "visitor",
+					senderUid: String(data.senderUid ?? ""),
+					senderName: String(data.senderName ?? ""),
+					text: String(data.text ?? ""),
+					createdAtMs: typeof data.createdAt?.toMillis === "function" ? data.createdAt.toMillis() : void 0
+				};
+			});
+			setChatMessages(items);
+			setChatLoading(false);
+		}, () => {
+			setChatMessages([]);
+			setChatLoading(false);
+		});
+		return () => unsub();
+	}, [
+		open,
+		user,
+		activeTicket?.id
+	]);
+	const renderedMessages = (0, import_react.useMemo)(() => {
+		if (!activeTicket) return [];
+		const list = [];
+		if (!chatMessages.some((m) => m.senderRole === "visitor" && m.text.trim() === activeTicket.message.trim()) && activeTicket.message.trim()) list.push({
+			id: "initial-visitor",
+			ticketId: activeTicket.id,
+			senderRole: "visitor",
+			senderUid: activeTicket.studentUid,
+			senderName: activeTicket.senderName,
+			text: activeTicket.message,
+			createdAtMs: activeTicket.createdAtMs
+		});
+		list.push(...chatMessages);
+		if (activeTicket.adminReply && !chatMessages.some((m) => m.senderRole === "staff" && m.text.trim() === activeTicket.adminReply?.trim())) list.push({
+			id: "legacy-staff-reply",
+			ticketId: activeTicket.id,
+			senderRole: "staff",
+			senderUid: activeTicket.repliedBy || "staff",
+			senderName: "الدعم الفني",
+			text: activeTicket.adminReply,
+			createdAtMs: activeTicket.updatedAtMs
+		});
+		return list;
+	}, [activeTicket, chatMessages]);
+	(0, import_react.useEffect)(() => {
+		if (!open || !activeTicket) return;
+		messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+	}, [
+		open,
+		activeTicket?.id,
+		renderedMessages.length
+	]);
 	if (!open) return null;
 	const displayPhone = supportPhone.trim() || "01500492203";
-	const handleSubmit = async (e) => {
+	const handleCreateConversation = async (e) => {
 		e.preventDefault();
 		setErrors([]);
 		setNotice(null);
@@ -61989,100 +63755,258 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 		}
 		setSubmitting(true);
 		try {
-			await setDoc(doc(db, "support_tickets", generateValidSupportTicketId()), {
+			const ticketId = generateValidSupportTicketId();
+			await setDoc(doc(db, "support_tickets", ticketId), {
 				studentUid: user?.uid ?? "",
 				...validated.sanitized,
+				lastMessageText: validated.sanitized.message,
 				status: "open",
 				createdAt: serverTimestamp(),
 				updatedAt: serverTimestamp()
 			});
+			if (user) {
+				await setDoc(doc(db, "support_tickets", ticketId, "messages", generateValidSupportMessageId()), {
+					ticketId,
+					senderRole: "visitor",
+					senderUid: user.uid,
+					senderName: validated.sanitized.senderName,
+					text: validated.sanitized.message,
+					createdAt: serverTimestamp()
+				});
+				setSelectedTicketId(ticketId);
+			}
 			setSubject("");
 			setMessage("");
-			setNotice(user ? "تم إرسال تذكرة الدعم الفني بنجاح! يمكنك متابعة رد الإدارة من تبويب «تذاكري السابقة»." : "تم إرسال تذكرة الدعم الفني بنجاح! سيتواصل معك فريق الدعم على رقم هاتفك المسجل.");
+			setNotice(user ? "تم فتح المحادثة المباشرة! يمكنك المتابعة وإرسال رسائل فورية أدناه." : "تم إرسال رسالتك لفريق الدعم! يمكنك أيضاً الضغط على «واتساب مباشر» للدردشة الفورية.");
 		} catch (error) {
 			const rawMsg = error instanceof Error ? error.message : String(error);
-			setErrors([`تعذّر إرسال تذكرة الدعم الفني. (${rawMsg})`]);
+			setErrors([`تعذّر بدء محادثة الدعم الفني. (${rawMsg})`]);
 		} finally {
 			setSubmitting(false);
 		}
 	};
-	const whatsappPrefillUrl = `https://wa.me/${toWhatsAppDigits(displayPhone)}?text=${encodeURIComponent(`مرحباً، أحتاج دعماً فنياً في البوابة الملكية:\nالاسم: ${senderName || "طالب"}\nالموضوع: ${subject || CATEGORY_LABELS[category]}\nالتفاصيل: ${message}`)}`;
-	const repliedCount = tickets.filter((t) => Boolean(t.adminReply)).length;
+	const handleSendChatMessage = async () => {
+		if (!user || !activeTicket || sendingChat) return;
+		const check = validateSupportMessageInput(chatDraft);
+		if (!check.valid) return;
+		setSendingChat(true);
+		setErrors([]);
+		const draftCopy = check.sanitizedText;
+		setChatDraft("");
+		try {
+			const msgId = generateValidSupportMessageId();
+			await setDoc(doc(db, "support_tickets", activeTicket.id, "messages", msgId), {
+				ticketId: activeTicket.id,
+				senderRole: "visitor",
+				senderUid: user.uid,
+				senderName: studentProfile?.displayName || user.displayName || activeTicket.senderName,
+				text: draftCopy,
+				createdAt: serverTimestamp()
+			});
+			await updateDoc(doc(db, "support_tickets", activeTicket.id), {
+				lastMessageText: draftCopy,
+				status: activeTicket.status === "resolved" ? "open" : activeTicket.status,
+				updatedAt: serverTimestamp()
+			});
+		} catch (error) {
+			setChatDraft(draftCopy);
+			setErrors([`تعذّر إرسال الرسالة الفورية: ${error instanceof Error ? error.message : String(error)}`]);
+		} finally {
+			setSendingChat(false);
+		}
+	};
+	const handleChatKeyDown = (e) => {
+		if (e.key === "Enter" && !e.shiftKey) {
+			e.preventDefault();
+			handleSendChatMessage();
+		}
+	};
+	const whatsappPrefillUrl = `https://wa.me/${toWhatsAppDigits(displayPhone)}?text=${encodeURIComponent(`مرحباً، أحتاج دعماً فنياً مباشراً في البوابة الملكية:\nالاسم: ${senderName || "طالب"}\nالموضوع: ${activeTicket?.subject || subject || CATEGORY_LABELS[category]}`)}`;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "support-modal-title",
-		className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm",
+		className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#111827]",
+			className: "flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0F172A]",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800",
+					className: "flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-slate-800",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex items-center gap-3",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#1D4ED8] dark:bg-blue-950/60 dark:text-[#60A5FA]",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Headphones, {
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "relative flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#1D4ED8] dark:bg-blue-950/70 dark:text-[#60A5FA]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Headphones, {
 								className: "h-5 w-5",
 								"aria-hidden": "true"
-							})
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "absolute -bottom-0.5 -left-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500 dark:border-[#0F172A]" })]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 							id: "support-modal-title",
-							className: "text-lg font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-							children: "مركز الدعم الفني والمساعدة"
+							className: "text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC]",
+							children: "الدعم الفني المباشر"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "text-xs text-slate-500 dark:text-slate-400",
-							children: "أرسل مشكلتك أو استفسارك مباشرة للإدارة أو تواصل عبر واتساب"
+							children: "محادثة فورية مع فريق الدعم أو تواصل مباشر عبر واتساب والهاتف"
 						})] })]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: onClose,
-						"aria-label": "إغلاق نافذة الدعم الفني",
-						className: "cursor-pointer rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-5 w-5" })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+								href: `tel:${displayPhone}`,
+								className: "hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Phone, {
+									className: "h-3.5 w-3.5",
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									dir: "ltr",
+									className: "font-mono",
+									children: displayPhone
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+								href: whatsappPrefillUrl,
+								target: "_blank",
+								rel: "noopener noreferrer",
+								className: "inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageCircle, {
+									className: "h-3.5 w-3.5",
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "واتساب مباشر" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: onClose,
+								"aria-label": "إغلاق نافذة الدعم الفني",
+								className: "cursor-pointer rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-5 w-5" })
+							})
+						]
 					})]
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-6 py-2.5 dark:border-slate-800 dark:bg-[#090E1A]",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex gap-2",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => setTab("new"),
-							className: `inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${tab === "new" ? "bg-[#1D4ED8] text-white dark:bg-[#2563EB]" : "text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-[#111827]"}`,
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageSquarePlus, {
-								className: "h-3.5 w-3.5",
-								"aria-hidden": "true"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "طلب دعم جديد" })]
-						}), user && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => setTab("history"),
-							className: `inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${tab === "history" ? "bg-[#1D4ED8] text-white dark:bg-[#2563EB]" : "text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-[#111827]"}`,
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, {
-								className: "h-3.5 w-3.5",
-								"aria-hidden": "true"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-								"تذاكري السابقة (",
-								tickets.length,
-								")",
-								repliedCount > 0 ? ` · ${repliedCount} رد` : ""
-							] })]
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
-						href: whatsappPrefillUrl,
-						target: "_blank",
-						rel: "noopener noreferrer",
-						className: "inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageCircle, {
+				user && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-5 py-2.5 dark:border-slate-800 dark:bg-[#0B1120]",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => setSelectedTicketId("new"),
+						className: `inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${selectedTicketId === "new" ? "bg-[#1D4ED8] text-white" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageSquarePlus, {
 							className: "h-3.5 w-3.5",
 							"aria-hidden": "true"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "واتساب مباشر" })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "محادثة جديدة" })]
+					}), tickets.map((t) => {
+						const isActive = t.id === selectedTicketId;
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: () => setSelectedTicketId(t.id),
+							className: `inline-flex max-w-[210px] shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${isActive ? "bg-[#1D4ED8] text-white" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"}`,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `h-2 w-2 shrink-0 rounded-full ${t.status === "resolved" ? "bg-emerald-400" : t.status === "in_progress" ? "bg-amber-400" : "bg-sky-400"}` }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "truncate",
+								children: t.subject
+							})]
+						}, t.id);
 					})]
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				!user && onOpenAccount && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap items-center justify-between gap-3 border-b border-blue-200/70 bg-blue-50/70 px-5 py-3 text-xs dark:border-blue-500/20 dark:bg-blue-950/30",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "text-slate-700 dark:text-slate-300",
+						children: [
+							"لبدء ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+								className: "font-bold",
+								children: "محادثة فورية مباشرة"
+							}),
+							" مع الدعم واستلام الردود لحظياً داخل الموقع، سجّل دخولك أو أنشئ حساباً في ثوانٍ."
+						]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => {
+							onClose();
+							onOpenAccount();
+						},
+						className: "inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1E40AF]",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogIn, {
+							className: "h-3.5 w-3.5",
+							"aria-hidden": "true"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "دخول للمحادثة المباشرة" })]
+					})]
+				}),
+				user && activeTicket ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex min-h-[380px] flex-1 flex-col overflow-hidden",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-white px-5 py-3 dark:border-slate-800/80 dark:bg-[#0F172A]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+								className: "text-sm font-bold text-[#0F172A] dark:text-white",
+								children: activeTicket.subject
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-[11px] text-slate-500 dark:text-slate-400",
+								children: CATEGORY_LABELS[activeTicket.category] ?? activeTicket.category
+							})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: `rounded-md border px-2.5 py-1 text-[11px] font-bold ${(STATUS_META[activeTicket.status] ?? STATUS_META.open).cls}`,
+								children: (STATUS_META[activeTicket.status] ?? STATUS_META.open).label
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex-1 space-y-3 overflow-y-auto bg-slate-50/80 p-5 dark:bg-[#0B1120]",
+							children: [chatLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-center py-12 text-xs text-slate-500",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "ml-2 h-4 w-4 animate-spin" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "جارٍ تحميل المحادثة المباشرة..." })]
+							}) : renderedMessages.map((msg) => {
+								const isMine = msg.senderRole === "visitor";
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: `flex flex-col ${isMine ? "items-start" : "items-end"}`,
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: `max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-xs ${isMine ? "rounded-tr-sm bg-[#1D4ED8] text-white" : "rounded-tl-sm border border-slate-200 bg-white text-[#0F172A] dark:border-slate-700 dark:bg-[#131C31] dark:text-[#F8FAFC]"}`,
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "mb-1 text-[11px] font-bold opacity-80",
+												children: isMine ? msg.senderName || "أنت" : "فريق الدعم الفني"
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "whitespace-pre-line",
+												children: msg.text
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: `mt-1 text-left text-[10px] ${isMine ? "text-blue-100" : "text-slate-400"}`,
+												children: formatMessageTime(msg.createdAtMs)
+											})
+										]
+									})
+								}, msg.id);
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { ref: messagesEndRef })]
+						}),
+						errors.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							role: "alert",
+							className: "border-t border-rose-500/30 bg-rose-500/10 px-5 py-2 text-xs text-rose-700 dark:text-rose-300",
+							children: errors.map((err) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: err }, err))
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "border-t border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0F172A]",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-end gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+									rows: 2,
+									maxLength: 2e3,
+									value: chatDraft,
+									onChange: (e) => setChatDraft(e.target.value),
+									onKeyDown: handleChatKeyDown,
+									placeholder: "اكتب رسالتك المباشرة الآن واضغط Enter للإرسال...",
+									className: "flex-1 resize-none rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-[#0B1120] dark:text-white dark:focus:border-[#60A5FA]"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									disabled: sendingChat || !chatDraft.trim(),
+									onClick: () => void handleSendChatMessage(),
+									className: "inline-flex h-[46px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-5 text-sm font-bold text-white hover:bg-[#1E40AF] disabled:opacity-50",
+									children: [sendingChat ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Send, { className: "h-4 w-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إرسال" })]
+								})]
+							})
+						})
+					]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "flex-1 overflow-y-auto p-6",
-					children: tab === "new" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-						onSubmit: handleSubmit,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+						onSubmit: handleCreateConversation,
 						className: "space-y-4",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -62100,7 +64024,7 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 										value: senderName,
 										onChange: (e) => setSenderName(e.target.value),
 										placeholder: "اكتب اسمك...",
-										className: "min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+										className: "min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#0B1120] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
 									})] }),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 										htmlFor: "sup-phone",
@@ -62115,7 +64039,7 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 										value: contactPhone,
 										onChange: (e) => setContactPhone(e.target.value),
 										placeholder: "01012345678",
-										className: "min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+										className: "min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#0B1120] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
 									})] }),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 										htmlFor: "sup-email",
@@ -62129,17 +64053,17 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 										value: senderEmail,
 										onChange: (e) => setSenderEmail(e.target.value),
 										placeholder: "name@example.com",
-										className: "min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+										className: "min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#0B1120] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
 									})] }),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 										htmlFor: "sup-category",
 										className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
-										children: "نوع الطلب أو المشكلة *"
+										children: "نوع الاستفسار *"
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
 										id: "sup-category",
 										value: category,
 										onChange: (e) => setCategory(e.target.value),
-										className: "min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]",
+										className: "min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#0B1120] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]",
 										children: Object.entries(CATEGORY_LABELS).map(([k, lbl]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 											value: k,
 											children: lbl
@@ -62150,7 +64074,7 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 											htmlFor: "sup-subject",
 											className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
-											children: "عنوان المشكلة *"
+											children: "عنوان المحادثة *"
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 											id: "sup-subject",
 											type: "text",
@@ -62158,8 +64082,8 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 											maxLength: 160,
 											value: subject,
 											onChange: (e) => setSubject(e.target.value),
-											placeholder: "مثال: لم أتمكن من فتح امتحان الفيزياء / أحتاج إعادة المحاولة...",
-											className: "min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+											placeholder: "مثال: أريد فتح محاولة إضافية لامتحان الفيزياء...",
+											className: "min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#0B1120] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
 										})]
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -62167,7 +64091,7 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 											htmlFor: "sup-message",
 											className: "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-[#F1F5F9]",
-											children: "تفاصيل المشكلة أو الاستفسار *"
+											children: "اكتب رسالتك الأولى *"
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
 											id: "sup-message",
 											rows: 4,
@@ -62175,20 +64099,20 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 											maxLength: 2e3,
 											value: message,
 											onChange: (e) => setMessage(e.target.value),
-											placeholder: "اشرح ما حدث بالتفصيل (اسم المادة أو الامتحان، ورسالة الخطأ إن وجدت)...",
-											className: "w-full rounded-lg border border-slate-300 bg-white p-3 text-sm leading-relaxed text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#090E1A] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
+											placeholder: "اكتب التفاصيل وسيظهر الرد هنا مباشرة فور إرساله من الإدارة...",
+											className: "w-full rounded-xl border border-slate-300 bg-white p-3.5 text-sm leading-relaxed text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none dark:border-slate-700 dark:bg-[#0B1120] dark:text-[#F1F5F9] dark:focus:border-[#60A5FA]"
 										})]
 									})
 								]
 							}),
 							errors.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								role: "alert",
-								className: "rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300",
+								className: "rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300",
 								children: errors.map((err) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: err }, err))
 							}),
 							notice && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 								role: "status",
-								className: "flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-medium text-emerald-700 dark:text-emerald-400",
+								className: "flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-medium text-emerald-700 dark:text-emerald-400",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: notice })]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -62196,7 +64120,7 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 									className: "text-[11px] text-slate-500 dark:text-slate-400",
 									children: [
-										"هاتف الدعم المباشر:",
+										"الاتصال المباشر:",
 										" ",
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 											dir: "ltr",
@@ -62207,52 +64131,11 @@ function SupportModal({ open, user, studentProfile, supportPhone, tickets, onClo
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "submit",
 									disabled: submitting,
-									className: "inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg bg-[#1D4ED8] px-6 py-2 text-sm font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-60 dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]",
-									children: [submitting ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Send, { className: "h-4 w-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: submitting ? "جارٍ الإرسال..." : "إرسال طلب الدعم" })]
+									className: "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[#1D4ED8] px-6 py-2 text-sm font-bold text-white hover:bg-[#1E40AF] disabled:opacity-60",
+									children: [submitting ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Send, { className: "h-4 w-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: submitting ? "جارٍ الفتح..." : user ? "بدء المحادثة المباشرة" : "إرسال للدعم الفني" })]
 								})]
 							})
 						]
-					}) : tickets.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "rounded-xl border border-slate-200 bg-slate-50 p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#090E1A] dark:text-slate-400",
-						children: "لم ترسل أي تذاكر دعم فني بعد. يمكنك فتح طلب جديد في أي وقت."
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "space-y-3",
-						children: tickets.map((t) => {
-							const statusInfo = STATUS_META[t.status] ?? STATUS_META.open;
-							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
-								className: "space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-[#090E1A]",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex flex-wrap items-center justify-between gap-2",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "text-xs font-bold text-[#1D4ED8] dark:text-[#60A5FA]",
-											children: CATEGORY_LABELS[t.category] ?? t.category
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: `rounded-md border px-2 py-0.5 text-[11px] font-bold ${statusInfo.cls}`,
-											children: statusInfo.label
-										})]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-										className: "text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]",
-										children: t.subject
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-										className: "whitespace-pre-line text-xs leading-relaxed text-slate-600 dark:text-slate-300",
-										children: t.message
-									}),
-									t.adminReply && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-950 dark:text-emerald-200",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "font-bold",
-											children: "رد الدعم الفني:"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "mt-1 whitespace-pre-line leading-relaxed",
-											children: t.adminReply
-										})]
-									})
-								]
-							}, t.id);
-						})
 					})
 				})
 			]
@@ -64385,6 +66268,24 @@ function handleFirestoreError(error, operationType, path) {
 var THEME_STORAGE_KEY = "royal_portal_theme_v1";
 var HISTORY_STORAGE_KEY = "royal_portal_history_v1";
 var STUDENT_NAME_KEY = "royal_portal_student_name_v1";
+var ACTIVE_EXAM_STORAGE_KEY = "royal_active_exam_session_v2";
+function loadSavedActiveSession() {
+	try {
+		const raw = localStorage.getItem(ACTIVE_EXAM_STORAGE_KEY);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw);
+		if (!parsed || typeof parsed !== "object" || !parsed.subject || !Array.isArray(parsed.questions) || parsed.questions.length === 0) return null;
+		return parsed;
+	} catch {
+		return null;
+	}
+}
+function persistActiveSession(session) {
+	try {
+		if (!session) localStorage.removeItem(ACTIVE_EXAM_STORAGE_KEY);
+		else localStorage.setItem(ACTIVE_EXAM_STORAGE_KEY, JSON.stringify(session));
+	} catch {}
+}
 function toMillis(val) {
 	if (val && typeof val === "object" && "toMillis" in val) return val.toMillis();
 	return 0;
@@ -64482,6 +66383,10 @@ function mapAttemptDoc(id, data) {
 		subjectTitle: String(data.subjectTitle ?? ""),
 		studentName: String(data.studentName ?? ""),
 		mode: data.mode === "official" ? "official" : "practice",
+		status: data.status === "in_progress" ? "in_progress" : "completed",
+		...typeof data.startedAtMs === "number" ? { startedAtMs: data.startedAtMs } : {},
+		...typeof data.endsAtMs === "number" ? { endsAtMs: data.endsAtMs } : {},
+		...Array.isArray(data.questionIds) ? { questionIds: data.questionIds.map((qId) => String(qId)) } : {},
 		score: Number(data.score ?? 0),
 		maxScore: Number(data.maxScore ?? 100),
 		percentage: Number(data.percentage ?? 0),
@@ -64552,21 +66457,9 @@ function App() {
 		return false;
 	});
 	const [activeCustomExam, setActiveCustomExam] = (0, import_react.useState)(null);
-	const [activeSession, setActiveSession] = (0, import_react.useState)(() => {
-		if (typeof window !== "undefined") {
-			if (new URLSearchParams(window.location.search).get("autostart") === "1") {
-				const physics = EXAMS_CATALOG[0];
-				return {
-					subject: physics,
-					studentName: "طالب تجريبي",
-					mode: "official",
-					questions: physics.questions
-				};
-			}
-		}
-		return null;
-	});
+	const [activeSession, setActiveSession] = (0, import_react.useState)(() => typeof window !== "undefined" ? loadSavedActiveSession() : null);
 	const [completedSession, setCompletedSession] = (0, import_react.useState)(null);
+	const finalizingAttemptsRef = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	const isOwner = isOwnerUser(user);
 	const isStaff = isOwner || isCoAdmin;
 	(0, import_react.useEffect)(() => {
@@ -64720,6 +66613,7 @@ function App() {
 				footerAttribution: typeof data.footerAttribution === "string" && data.footerAttribution.trim() ? data.footerAttribution : DEFAULT_PORTAL_SETTINGS.footerAttribution,
 				supportPhone: typeof data.supportPhone === "string" ? data.supportPhone : DEFAULT_PORTAL_SETTINGS.supportPhone,
 				showFaqSection: typeof data.showFaqSection === "boolean" ? data.showFaqSection : true,
+				useCustomFaqsOnly: typeof data.useCustomFaqsOnly === "boolean" ? data.useCustomFaqsOnly : false,
 				showHistorySection: typeof data.showHistorySection === "boolean" ? data.showHistorySection : true,
 				showFilmButton: typeof data.showFilmButton === "boolean" ? data.showFilmButton : true,
 				allowRegistration: typeof data.allowRegistration === "boolean" ? data.allowRegistration : true,
@@ -64747,6 +66641,15 @@ function App() {
 					isHidden: Boolean(data.isHidden),
 					isLocked: Boolean(data.isLocked),
 					lockReason: String(data.lockReason ?? ""),
+					requiresAccessCode: Boolean(data.requiresAccessCode),
+					accessCodeHash: String(data.accessCodeHash ?? ""),
+					maxAttempts: Number(data.maxAttempts ?? 0),
+					antiCopyEnabled: typeof data.antiCopyEnabled === "boolean" ? data.antiCopyEnabled : true,
+					tabSwitchLimit: Number(data.tabSwitchLimit ?? 3),
+					shuffleQuestions: Boolean(data.shuffleQuestions),
+					shuffleOptions: Boolean(data.shuffleOptions),
+					passingPercentage: typeof data.passingPercentage === "number" ? data.passingPercentage : 50,
+					showResultsImmediately: typeof data.showResultsImmediately === "boolean" ? data.showResultsImmediately : true,
 					units: Array.isArray(data.units) ? data.units.map((u) => String(u)) : [],
 					questions: Array.isArray(data.questions) ? data.questions : [],
 					updatedBy: String(data.updatedBy ?? ""),
@@ -65006,6 +66909,7 @@ function App() {
 					status: rawStatus === "resolved" || rawStatus === "in_progress" ? rawStatus : "open",
 					adminReply: typeof data.adminReply === "string" ? data.adminReply : void 0,
 					repliedBy: typeof data.repliedBy === "string" ? data.repliedBy : void 0,
+					lastMessageText: typeof data.lastMessageText === "string" ? data.lastMessageText : void 0,
 					createdAtMs: toMillis(data.createdAt),
 					updatedAtMs: toMillis(data.updatedAt)
 				};
@@ -65023,20 +66927,107 @@ function App() {
 	]);
 	const effectiveCatalog = (0, import_react.useMemo)(() => mergeCatalogWithOverrides(EXAMS_CATALOG, subjectOverrides, false), [subjectOverrides]);
 	const mergedHistory = (0, import_react.useMemo)(() => {
+		const scopedLocal = localHistory.filter((item) => user ? item.studentUid === user.uid : !item.studentUid);
 		const byId = /* @__PURE__ */ new Map();
-		for (const item of localHistory) byId.set(item.id, item);
+		for (const item of scopedLocal) byId.set(item.id, item);
 		for (const item of cloudHistory) byId.set(item.id, item);
 		return [...byId.values()].sort((a, b) => b.completedAt.localeCompare(a.completedAt)).slice(0, 30);
-	}, [localHistory, cloudHistory]);
+	}, [
+		localHistory,
+		cloudHistory,
+		user
+	]);
+	const attemptTrackingHistory = (0, import_react.useMemo)(() => isolateAttemptTrackingHistory({
+		isSignedIn: Boolean(user),
+		cloudHistory,
+		localHistory
+	}), [
+		user,
+		cloudHistory,
+		localHistory
+	]);
+	const completedHistory = (0, import_react.useMemo)(() => mergedHistory.filter((item) => item.status !== "in_progress"), [mergedHistory]);
+	(0, import_react.useEffect)(() => {
+		if (!authReady || !user) return;
+		if (activeSession && !activeSession.staffPreview && activeSession.attemptId) {
+			if (cloudHistory.some((a) => a.id === activeSession.attemptId && a.status === "completed")) {
+				persistActiveSession(null);
+				setActiveSession(null);
+				return;
+			}
+		}
+		if (activeSession) return;
+		const nowMs = Date.now();
+		for (const att of cloudHistory) if (att.status === "in_progress" && typeof att.endsAtMs === "number" && att.endsAtMs > 0 && att.endsAtMs <= nowMs && !finalizingAttemptsRef.current.has(att.id)) {
+			finalizingAttemptsRef.current.add(att.id);
+			const startMs = typeof att.startedAtMs === "number" && att.startedAtMs > 0 ? att.startedAtMs : att.endsAtMs;
+			const durationSeconds = Math.min(86400, Math.max(0, Math.round((att.endsAtMs - startMs) / 1e3)));
+			updateDoc(doc(db, "exam_attempts", att.id), {
+				status: "completed",
+				score: 0,
+				maxScore: Math.max(1, att.maxScore || 10),
+				percentage: 0,
+				autoScore: 0,
+				essayScore: 0,
+				reviewStatus: "not_needed",
+				durationSeconds,
+				tabSwitches: att.tabSwitches ?? 0
+			}).catch(() => {
+				finalizingAttemptsRef.current.delete(att.id);
+			});
+		}
+	}, [
+		authReady,
+		user,
+		cloudHistory,
+		activeSession
+	]);
 	const publishedCustomSubjects = customSubjects.filter((s) => s.isPublished);
 	const activeSubjectIds = /* @__PURE__ */ new Set([...effectiveCatalog.map((s) => s.id), ...publishedCustomSubjects.map((s) => s.id)]);
 	const publishedStandaloneCount = customExams.filter((e) => e.isPublished && (!e.subjectId || !activeSubjectIds.has(e.subjectId))).length;
-	const totalQuestions = effectiveCatalog.reduce((sum, s) => sum + s.questions.length, 0);
-	const physicsSubject = effectiveCatalog.find((s) => s.id === "physics") ?? effectiveCatalog[0] ?? EXAMS_CATALOG[0];
+	const totalQuestions = effectiveCatalog.reduce((sum, s) => sum + s.questions.length, 0) + customExams.filter((e) => e.isPublished && e.sourceType === "interactive").reduce((sum, e) => sum + (e.questionCount ?? 0), 0);
+	const physicsSubject = effectiveCatalog.find((s) => s.id === "physics") ?? effectiveCatalog[0] ?? null;
 	const financeSubject = effectiveCatalog.find((s) => s.id === "finance");
 	const effectiveDefaultName = studentProfile?.displayName || user?.displayName || defaultStudentName;
 	const studentLabel = studentProfile?.displayName || user?.displayName || user?.email?.split("@")[0] || "حسابي";
+	const createInProgressCloudAttempt = async (params) => {
+		if (!user) return false;
+		const computedMax = params.questions.reduce((sum, q) => sum + q.points, 0);
+		const maxScore = Math.max(1, computedMax || params.subject.totalMarks || 10);
+		const docPath = `exam_attempts/${params.attemptId}`;
+		try {
+			await setDoc(doc(db, "exam_attempts", params.attemptId), {
+				studentUid: user.uid,
+				studentName: params.studentName.slice(0, 100),
+				subjectId: String(params.subject.id).slice(0, 64),
+				...params.subject.customExamId ? { customExamId: params.subject.customExamId } : {},
+				subjectTitle: params.subject.title.slice(0, 160),
+				mode: "official",
+				status: "in_progress",
+				startedAtMs: params.startedAtMs,
+				endsAtMs: params.endsAtMs,
+				questionIds: params.questions.slice(0, 300).map((q) => q.id),
+				score: 0,
+				maxScore,
+				percentage: 0,
+				autoScore: 0,
+				essayScore: 0,
+				reviewStatus: "not_needed",
+				durationSeconds: 0,
+				tabSwitches: 0,
+				createdAt: serverTimestamp()
+			});
+			return true;
+		} catch (error) {
+			handleFirestoreError(error, OperationType.CREATE, docPath);
+			return false;
+		}
+	};
 	const handleOpenBuiltInSetup = (subject) => {
+		if (!subject) {
+			document.getElementById("exams")?.scrollIntoView({ behavior: "smooth" });
+			return;
+		}
 		if (portalSettings.maintenanceMode && !isStaff) {
 			setLaunchErrorToast(portalSettings.maintenanceMessage);
 			return;
@@ -65047,28 +67038,166 @@ function App() {
 			tabSwitchLimit: subject.tabSwitchLimit ?? portalSettings.defaultTabSwitchLimit
 		});
 	};
-	const handleStartExam = (payload) => {
-		if (payload.subject.isLocked && !(isStaff && payload.staffBypassLock)) {
+	const orderQuestionsByIds = (questions, questionIds) => {
+		if (!questionIds || questionIds.length === 0) return questions;
+		const byId = new Map(questions.map((q) => [q.id, q]));
+		const ordered = [];
+		for (const qId of questionIds) {
+			const found = byId.get(qId);
+			if (found) ordered.push(found);
+		}
+		return ordered.length > 0 ? ordered : questions;
+	};
+	const handleResumeInProgressAttempt = async (attempt) => {
+		if (attempt.endsAtMs && attempt.endsAtMs <= Date.now()) {
+			setLaunchErrorToast("انتهى الوقت الرسمي للمحاولة الجارية.");
+			return;
+		}
+		const customExam = attempt.customExamId ? customExams.find((ex) => ex.id === attempt.customExamId) ?? null : customExams.find((ex) => ex.id === attempt.subjectId) ?? null;
+		if (customExam) {
+			setLoadingInteractiveExam(true);
+			setLaunchErrorToast(null);
+			try {
+				const loadedQuestions = await loadCustomExamQuestions(customExam);
+				if (loadedQuestions.length === 0) {
+					setLaunchErrorToast("تعذر العثور على أسئلة هذه المحاولة للاستئناف.");
+					return;
+				}
+				const ordered = orderQuestionsByIds(loadedQuestions, attempt.questionIds);
+				const units = Array.from(new Set(ordered.map((q) => q.unitLabel).filter(Boolean)));
+				const syntheticSubject = {
+					id: customExam.id,
+					customExamId: customExam.id,
+					title: customExam.title,
+					subtitle: customExam.subtitle,
+					grade: customExam.grade,
+					scopeLabel: customExam.scopeLabel,
+					durationMinutes: customExam.durationMinutes,
+					totalMarks: customExam.totalMarks,
+					isOriginalRepo: customExam.track === "scientific",
+					units: units.length > 0 ? units : [customExam.scopeLabel || "عام"],
+					questions: ordered,
+					imageUrl: customExam.coverImageUrl,
+					antiCopyEnabled: customExam.antiCopyEnabled,
+					tabSwitchLimit: customExam.tabSwitchLimit,
+					shuffleQuestions: customExam.shuffleQuestions,
+					shuffleOptions: Boolean(customExam.shuffleOptions),
+					passingPercentage: typeof customExam.passingPercentage === "number" ? customExam.passingPercentage : 50,
+					showResultsImmediately: customExam.showResultsImmediately !== false
+				};
+				const nextSession = {
+					attemptId: attempt.id,
+					startedAtMs: attempt.startedAtMs,
+					endsAtMs: attempt.endsAtMs,
+					staffPreview: false,
+					preCreatedInCloud: true,
+					subject: syntheticSubject,
+					studentName: attempt.studentName,
+					mode: attempt.mode,
+					questions: ordered
+				};
+				persistActiveSession(nextSession);
+				setSetupSubject(null);
+				setLaunchExamTarget(null);
+				setCompletedSession(null);
+				setActiveSession(nextSession);
+				window.scrollTo({ top: 0 });
+			} catch (err) {
+				setLaunchErrorToast(err instanceof Error ? err.message : "تعذّر استئناف الجلسة الجارية.");
+			} finally {
+				setLoadingInteractiveExam(false);
+			}
+			return;
+		}
+		const builtInSubject = effectiveCatalog.find((s) => s.id === attempt.subjectId);
+		if (!builtInSubject) {
+			setLaunchErrorToast("هذه المادة لم تعد متاحة للاستئناف.");
+			return;
+		}
+		const ordered = orderQuestionsByIds(builtInSubject.questions, attempt.questionIds);
+		const nextSession = {
+			attemptId: attempt.id,
+			startedAtMs: attempt.startedAtMs,
+			endsAtMs: attempt.endsAtMs,
+			staffPreview: false,
+			preCreatedInCloud: true,
+			subject: builtInSubject,
+			studentName: attempt.studentName,
+			mode: attempt.mode,
+			questions: ordered
+		};
+		persistActiveSession(nextSession);
+		setSetupSubject(null);
+		setLaunchExamTarget(null);
+		setCompletedSession(null);
+		setActiveSession(nextSession);
+		window.scrollTo({ top: 0 });
+	};
+	const handleStartExam = async (payload) => {
+		const staffPreview = Boolean(isStaff && payload.staffBypassLock);
+		if (payload.subject.isLocked && !staffPreview) {
 			setSetupSubject(null);
 			setLaunchErrorToast(payload.subject.lockReason || "هذا الامتحان مغلق حالياً أمام جميع الطلاب من قِبل الإدارة.");
 			return;
 		}
+		if (user && !staffPreview) {
+			const activeExisting = findActiveInProgressAttempt(attemptTrackingHistory, payload.subject.id);
+			if (activeExisting) {
+				await handleResumeInProgressAttempt(activeExisting);
+				return;
+			}
+		}
 		const selectedQuestions = selectExamQuestions(payload.subject.questions, payload.unitFilter, Boolean(payload.subject.shuffleQuestions), Boolean(payload.subject.shuffleOptions));
+		if (selectedQuestions.length === 0) {
+			setSetupSubject(null);
+			setLaunchErrorToast("لا توجد أسئلة متاحة حالياً في هذا الامتحان.");
+			return;
+		}
 		setDefaultStudentName(payload.studentName);
 		try {
 			localStorage.setItem(STUDENT_NAME_KEY, payload.studentName);
 		} catch {}
-		setSetupSubject(null);
-		setCompletedSession(null);
-		setActiveSession({
+		const attemptId = generateValidAttemptId();
+		const startedAtMs = Date.now();
+		const endsAtMs = startedAtMs + Math.max(1, payload.subject.durationMinutes) * 60 * 1e3;
+		const preCreatedInCloud = Boolean(user && !staffPreview);
+		if (preCreatedInCloud) {
+			setLoadingInteractiveExam(true);
+			await createInProgressCloudAttempt({
+				attemptId,
+				subject: payload.subject,
+				studentName: payload.studentName,
+				questions: selectedQuestions,
+				startedAtMs,
+				endsAtMs
+			});
+			setLoadingInteractiveExam(false);
+		}
+		const nextSession = {
+			attemptId,
+			startedAtMs,
+			endsAtMs,
+			staffPreview,
+			preCreatedInCloud,
 			subject: payload.subject,
 			studentName: payload.studentName,
 			mode: "official",
 			questions: selectedQuestions
-		});
+		};
+		persistActiveSession(nextSession);
+		setSetupSubject(null);
+		setCompletedSession(null);
+		setActiveSession(nextSession);
 		window.scrollTo({ top: 0 });
 	};
-	const launchInteractiveCustomExam = async (exam, studentName, mode) => {
+	const launchInteractiveCustomExam = async (exam, studentName, mode, staffPreview = false) => {
+		if (user && !staffPreview) {
+			const activeExisting = findActiveInProgressAttempt(attemptTrackingHistory, exam.id);
+			if (activeExisting) {
+				await handleResumeInProgressAttempt(activeExisting);
+				return;
+			}
+		}
 		setLoadingInteractiveExam(true);
 		setLaunchErrorToast(null);
 		try {
@@ -65099,13 +67228,32 @@ function App() {
 				passingPercentage: typeof exam.passingPercentage === "number" ? exam.passingPercentage : 50,
 				showResultsImmediately: exam.showResultsImmediately !== false
 			};
-			setCompletedSession(null);
-			setActiveSession({
+			const attemptId = generateValidAttemptId();
+			const startedAtMs = Date.now();
+			const endsAtMs = startedAtMs + Math.max(1, exam.durationMinutes) * 60 * 1e3;
+			const preCreatedInCloud = Boolean(user && !staffPreview);
+			if (preCreatedInCloud) await createInProgressCloudAttempt({
+				attemptId,
+				subject: syntheticSubject,
+				studentName,
+				questions: ordered,
+				startedAtMs,
+				endsAtMs
+			});
+			const nextSession = {
+				attemptId,
+				startedAtMs,
+				endsAtMs,
+				staffPreview,
+				preCreatedInCloud,
 				subject: syntheticSubject,
 				studentName,
 				mode,
 				questions: ordered
-			});
+			};
+			persistActiveSession(nextSession);
+			setCompletedSession(null);
+			setActiveSession(nextSession);
 			window.scrollTo({ top: 0 });
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : "تعذّر تحميل أسئلة الامتحان التفاعلي.";
@@ -65115,7 +67263,8 @@ function App() {
 		}
 	};
 	const handleConfirmCustomExamLaunch = async (payload) => {
-		if (payload.exam.isLocked && !(isStaff && payload.staffBypassLock)) {
+		const staffPreview = Boolean(isStaff && payload.staffBypassLock);
+		if (payload.exam.isLocked && !staffPreview) {
 			setLaunchExamTarget(null);
 			setLaunchErrorToast(payload.exam.lockReason || "هذا الامتحان مغلق حالياً أمام جميع الطلاب من قِبل الإدارة.");
 			return;
@@ -65126,14 +67275,58 @@ function App() {
 			localStorage.setItem(STUDENT_NAME_KEY, payload.studentName);
 		} catch {}
 		if (payload.exam.sourceType === "interactive") {
-			await launchInteractiveCustomExam(payload.exam, payload.studentName, "official");
+			await launchInteractiveCustomExam(payload.exam, payload.studentName, "official", staffPreview);
 			return;
+		}
+		if (!staffPreview) {
+			const linkAttemptId = generateValidAttemptId();
+			const maxScore = Math.max(1, payload.exam.totalMarks || 10);
+			const localRecord = {
+				id: linkAttemptId,
+				studentUid: user?.uid,
+				subjectId: payload.exam.id,
+				customExamId: payload.exam.id,
+				subjectTitle: payload.exam.title,
+				studentName: payload.studentName,
+				mode: "official",
+				status: "completed",
+				score: 0,
+				maxScore,
+				percentage: 0,
+				autoScore: 0,
+				essayScore: 0,
+				reviewStatus: "not_needed",
+				completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+				durationSeconds: 0,
+				tabSwitches: 0
+			};
+			setLocalHistory((prev) => [localRecord, ...prev].slice(0, 30));
+			if (user) setDoc(doc(db, "exam_attempts", linkAttemptId), {
+				studentUid: user.uid,
+				studentName: payload.studentName.slice(0, 100),
+				subjectId: String(payload.exam.id).slice(0, 64),
+				customExamId: payload.exam.id,
+				subjectTitle: payload.exam.title.slice(0, 160),
+				mode: "official",
+				status: "completed",
+				score: 0,
+				maxScore,
+				percentage: 0,
+				autoScore: 0,
+				essayScore: 0,
+				reviewStatus: "not_needed",
+				durationSeconds: 0,
+				tabSwitches: 0,
+				createdAt: serverTimestamp()
+			}).catch((error) => {
+				handleFirestoreError(error, OperationType.CREATE, `exam_attempts/${linkAttemptId}`);
+			});
 		}
 		setActiveCustomExam(payload.exam);
 	};
 	const handlePreviewExamFromAdmin = async (exam) => {
 		if (exam.sourceType === "interactive") {
-			await launchInteractiveCustomExam(exam, effectiveDefaultName || "معاينة الإدارة", "official");
+			await launchInteractiveCustomExam(exam, effectiveDefaultName || "معاينة الإدارة", "official", true);
 			return;
 		}
 		setActiveCustomExam(exam);
@@ -65189,7 +67382,10 @@ function App() {
 				maxPoints: q.points
 			};
 		});
-		const attemptId = generateValidAttemptId();
+		const attemptId = activeSession.attemptId || generateValidAttemptId();
+		const safeMaxScore = Math.max(1, summary.maxScore);
+		const safeDurationSeconds = Math.max(0, Math.round(payload.durationSeconds));
+		const safeTabSwitches = Math.max(0, Math.round(payload.tabSwitches));
 		const record = {
 			id: attemptId,
 			studentUid: user?.uid,
@@ -65198,8 +67394,9 @@ function App() {
 			subjectTitle: activeSession.subject.title,
 			studentName: activeSession.studentName,
 			mode: "official",
+			status: "completed",
 			score: initialScore,
-			maxScore: summary.maxScore,
+			maxScore: safeMaxScore,
 			percentage: initialPct,
 			autoScore: summary.autoScore,
 			essayScore: 0,
@@ -65207,45 +67404,75 @@ function App() {
 			...hasEssays ? { essaySubmissions } : {},
 			...questionReviews.length > 0 ? { questionReviews } : {},
 			completedAt: (/* @__PURE__ */ new Date()).toISOString(),
-			durationSeconds: payload.durationSeconds,
-			tabSwitches: payload.tabSwitches
+			durationSeconds: safeDurationSeconds,
+			tabSwitches: safeTabSwitches
 		};
-		setLocalHistory((prev) => [record, ...prev].slice(0, 30));
-		if (user) {
-			const docPath = `exam_attempts/${attemptId}`;
-			setDoc(doc(db, "exam_attempts", attemptId), {
-				studentUid: user.uid,
-				studentName: activeSession.studentName.slice(0, 100),
-				subjectId: String(activeSession.subject.id).slice(0, 128),
-				...activeSession.subject.customExamId ? { customExamId: activeSession.subject.customExamId } : {},
-				subjectTitle: activeSession.subject.title.slice(0, 160),
-				mode: "official",
-				score: initialScore,
-				maxScore: summary.maxScore,
-				percentage: initialPct,
-				autoScore: summary.autoScore,
-				essayScore: 0,
-				reviewStatus,
-				...hasEssays ? { essaySubmissions } : {},
-				...questionReviews.length > 0 ? { questionReviews } : {},
-				durationSeconds: Math.max(0, Math.round(payload.durationSeconds)),
-				tabSwitches: Math.max(0, Math.round(payload.tabSwitches)),
-				createdAt: serverTimestamp()
-			}).catch((error) => {
-				handleFirestoreError(error, OperationType.CREATE, docPath);
-			});
+		if (!activeSession.staffPreview) {
+			setLocalHistory((prev) => [record, ...prev.filter((p) => p.id !== attemptId)].slice(0, 30));
+			if (user) {
+				const docPath = `exam_attempts/${attemptId}`;
+				const hasCloudInProgress = Boolean(activeSession.preCreatedInCloud) || cloudHistory.some((a) => a.id === attemptId && a.status === "in_progress");
+				const completionFields = {
+					status: "completed",
+					score: initialScore,
+					maxScore: safeMaxScore,
+					percentage: initialPct,
+					autoScore: summary.autoScore,
+					essayScore: 0,
+					reviewStatus,
+					...hasEssays ? { essaySubmissions } : {},
+					...questionReviews.length > 0 ? { questionReviews } : {},
+					durationSeconds: safeDurationSeconds,
+					tabSwitches: safeTabSwitches
+				};
+				if (hasCloudInProgress) updateDoc(doc(db, "exam_attempts", attemptId), completionFields).catch(() => {
+					setDoc(doc(db, "exam_attempts", attemptId), {
+						studentUid: user.uid,
+						studentName: activeSession.studentName.slice(0, 100),
+						subjectId: String(activeSession.subject.id).slice(0, 64),
+						...activeSession.subject.customExamId ? { customExamId: activeSession.subject.customExamId } : {},
+						subjectTitle: activeSession.subject.title.slice(0, 160),
+						mode: "official",
+						...completionFields,
+						createdAt: serverTimestamp()
+					}).catch((error) => {
+						handleFirestoreError(error, OperationType.CREATE, docPath);
+					});
+				});
+				else setDoc(doc(db, "exam_attempts", attemptId), {
+					studentUid: user.uid,
+					studentName: activeSession.studentName.slice(0, 100),
+					subjectId: String(activeSession.subject.id).slice(0, 64),
+					...activeSession.subject.customExamId ? { customExamId: activeSession.subject.customExamId } : {},
+					subjectTitle: activeSession.subject.title.slice(0, 160),
+					mode: "official",
+					...completionFields,
+					createdAt: serverTimestamp()
+				}).catch((error) => {
+					handleFirestoreError(error, OperationType.CREATE, docPath);
+				});
+			}
 		}
+		persistActiveSession(null);
 		setCompletedSession({
 			...activeSession,
 			attemptId,
 			answers: payload.answers,
 			essayImages: payload.essayImages,
-			durationSeconds: payload.durationSeconds,
-			tabSwitches: payload.tabSwitches
+			durationSeconds: safeDurationSeconds,
+			tabSwitches: safeTabSwitches
 		});
 		setActiveSession(null);
 		window.scrollTo({ top: 0 });
 	};
+	const activeSetupUnlock = (0, import_react.useMemo)(() => {
+		if (!setupSubject || !user) return null;
+		return examUnlocks.find((u) => u.examId === setupSubject.id && u.studentUid === user.uid) ?? null;
+	}, [
+		setupSubject,
+		user,
+		examUnlocks
+	]);
 	const activeLaunchUnlock = (0, import_react.useMemo)(() => {
 		if (!launchExamTarget || !user) return null;
 		return examUnlocks.find((u) => u.examId === launchExamTarget.id && u.studentUid === user.uid) ?? null;
@@ -65254,26 +67481,44 @@ function App() {
 		user,
 		examUnlocks
 	]);
-	if (activeSession) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExamRunner, {
-		subject: activeSession.subject,
-		studentName: activeSession.studentName,
-		studentUid: user?.uid,
-		mode: activeSession.mode,
-		questions: activeSession.questions,
-		defaultAntiCopy: portalSettings.defaultAntiCopy,
-		defaultTabSwitchLimit: portalSettings.defaultTabSwitchLimit,
-		onCancel: () => setActiveSession(null),
-		onFinish: handleFinishExam
-	});
+	if (activeSession) {
+		if (!authReady && !activeSession.staffPreview) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			role: "status",
+			"aria-live": "polite",
+			className: "flex min-h-screen items-center justify-center bg-[#F6F8FB] p-6 text-[#0F172A] dark:bg-[#070B14] dark:text-[#F1F5F9]",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 text-sm font-semibold shadow-sm dark:border-slate-800 dark:bg-[#0F172A]",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-5 w-5 animate-spin text-[#1D4ED8] dark:text-[#60A5FA]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "جارٍ استعادة جلسة الامتحان والتحقق من الحساب..." })]
+			})
+		});
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExamRunner, {
+			attemptId: activeSession.attemptId,
+			startedAtMs: activeSession.startedAtMs,
+			endsAtMs: activeSession.endsAtMs,
+			subject: activeSession.subject,
+			studentName: activeSession.studentName,
+			studentUid: user?.uid,
+			mode: activeSession.mode,
+			questions: activeSession.questions,
+			defaultAntiCopy: portalSettings.defaultAntiCopy,
+			defaultTabSwitchLimit: portalSettings.defaultTabSwitchLimit,
+			authReady,
+			onCancel: () => {
+				persistActiveSession(null);
+				setActiveSession(null);
+			},
+			onFinish: handleFinishExam
+		});
+	}
 	if (completedSession) {
 		const completedCustomExam = completedSession.subject.customExamId ? customExams.find((ex) => ex.id === completedSession.subject.customExamId) ?? null : null;
 		const completedLiveSubject = !completedSession.subject.customExamId ? effectiveCatalog.find((s) => s.id === completedSession.subject.id) ?? completedSession.subject : completedSession.subject;
-		const completedUnlock = completedCustomExam && user ? examUnlocks.find((u) => u.examId === completedCustomExam.id && u.studentUid === user.uid) ?? null : null;
-		const usedForCompletedCustom = completedCustomExam ? mergedHistory.filter((a) => a.customExamId === completedCustomExam.id || a.subjectId === completedCustomExam.id).length : 0;
+		const completedUnlock = user ? examUnlocks.find((u) => u.examId === (completedCustomExam?.id ?? completedLiveSubject.id) && u.studentUid === user.uid) ?? null : null;
+		const usedForCompletedTarget = attemptTrackingHistory.filter((a) => a.customExamId === (completedCustomExam?.id ?? completedLiveSubject.id) || a.subjectId === (completedCustomExam?.id ?? completedLiveSubject.id)).length;
 		const canRetakeExam = isStaff ? true : completedCustomExam ? !completedCustomExam.isLocked && checkExamScheduleWindow({
 			availableFromMs: completedCustomExam.availableFromMs,
 			availableUntilMs: completedCustomExam.availableUntilMs
-		}).open && !completedUnlock?.isBlocked && (completedCustomExam.maxAttempts <= 0 || usedForCompletedCustom < completedCustomExam.maxAttempts + (completedUnlock?.extraAttempts ?? 0)) : !completedLiveSubject.isLocked;
+		}).open && !completedUnlock?.isBlocked && (completedCustomExam.maxAttempts <= 0 || usedForCompletedTarget < completedCustomExam.maxAttempts + (completedUnlock?.extraAttempts ?? 0)) : !completedLiveSubject.isLocked && !completedUnlock?.isBlocked && ((completedLiveSubject.maxAttempts ?? 0) <= 0 || usedForCompletedTarget < (completedLiveSubject.maxAttempts ?? 0) + (completedUnlock?.extraAttempts ?? 0));
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExamResults, {
 			subject: completedSession.subject,
 			studentName: completedSession.studentName,
@@ -65297,13 +67542,8 @@ function App() {
 					window.scrollTo({ top: 0 });
 					return;
 				}
-				setActiveSession({
-					subject: completedLiveSubject,
-					studentName: completedSession.studentName,
-					mode: "official",
-					questions: selectExamQuestions(completedLiveSubject.questions, "all", Boolean(completedLiveSubject.shuffleQuestions), Boolean(completedLiveSubject.shuffleOptions))
-				});
 				setCompletedSession(null);
+				handleOpenBuiltInSetup(completedLiveSubject);
 				window.scrollTo({ top: 0 });
 			},
 			onBackHome: () => {
@@ -65314,7 +67554,7 @@ function App() {
 	}
 	const supportBadgeCount = isStaff ? supportTickets.filter((t) => t.status === "open").length : supportTickets.filter((t) => Boolean(t.adminReply)).length;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "min-h-screen bg-[#F8FAFC] text-[#0F172A] dark:bg-[#090E1A] dark:text-[#F1F5F9]",
+		className: "min-h-screen bg-[#F6F8FB] text-[#0F172A] dark:bg-[#070B14] dark:text-[#F1F5F9]",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Header, {
 				siteTitle: portalSettings.siteTitle,
@@ -65362,7 +67602,7 @@ function App() {
 					theme,
 					totalSubjects: effectiveCatalog.length + publishedCustomSubjects.length + publishedStandaloneCount,
 					totalQuestions,
-					physicsCount: physicsSubject.questions.length,
+					physicsCount: physicsSubject?.questions.length ?? 0,
 					financeCount: financeSubject?.questions.length ?? 0,
 					isSignedIn: Boolean(user),
 					studentLabel,
@@ -65377,7 +67617,7 @@ function App() {
 					subjects: effectiveCatalog,
 					customSubjects,
 					customExams,
-					history: mergedHistory,
+					history: completedHistory,
 					onSelectSubject: (subject, linkedExams) => {
 						if (linkedExams.length > 0) setSubjectModalState({
 							builtIn: subject,
@@ -65393,9 +67633,13 @@ function App() {
 					}),
 					onSelectCustomExam: (exam) => setLaunchExamTarget(exam)
 				}),
-				portalSettings.showFaqSection && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FaqSection, { faqs }),
+				portalSettings.showFaqSection && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FaqSection, {
+					faqs,
+					useCustomFaqsOnly: portalSettings.useCustomFaqsOnly
+				}),
 				portalSettings.showHistorySection && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResultsHistorySection, {
-					history: mergedHistory,
+					history: completedHistory,
+					customExams,
 					isSignedIn: Boolean(user),
 					onOpenAccount: () => setAccountOpen(true)
 				})
@@ -65416,22 +67660,36 @@ function App() {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExamSetupModal, {
 				subject: setupSubject,
+				user,
 				defaultStudentName: effectiveDefaultName,
 				isStaff,
+				studentAttempts: attemptTrackingHistory,
+				examUnlock: activeSetupUnlock,
+				maintenanceMode: portalSettings.maintenanceMode,
+				maintenanceMessage: portalSettings.maintenanceMessage,
+				onOpenStudentAccount: () => setAccountOpen(true),
+				onResumeAttempt: (attempt) => {
+					handleResumeInProgressAttempt(attempt);
+				},
 				onClose: () => setSetupSubject(null),
-				onStart: handleStartExam
+				onStart: (payload) => {
+					handleStartExam(payload);
+				}
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CustomExamLaunchModal, {
 				exam: launchExamTarget,
 				user,
 				isStaff,
 				defaultStudentName: effectiveDefaultName,
-				studentAttempts: mergedHistory,
+				studentAttempts: attemptTrackingHistory,
 				examUnlock: activeLaunchUnlock,
 				maintenanceMode: portalSettings.maintenanceMode,
 				maintenanceMessage: portalSettings.maintenanceMessage,
 				onClose: () => setLaunchExamTarget(null),
 				onOpenStudentAccount: () => setAccountOpen(true),
+				onResumeAttempt: (attempt) => {
+					handleResumeInProgressAttempt(attempt);
+				},
 				onConfirmLaunch: (payload) => {
 					handleConfirmCustomExamLaunch(payload);
 				}
@@ -65479,6 +67737,7 @@ function App() {
 				studentProfile,
 				supportPhone: portalSettings.supportPhone,
 				tickets: supportTickets,
+				onOpenAccount: () => setAccountOpen(true),
 				onClose: () => setSupportOpen(false)
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CustomExamViewerModal, {
