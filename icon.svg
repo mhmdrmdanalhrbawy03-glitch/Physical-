@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="royalBg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="55%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#0B1324"/>
+    </linearGradient>
+    <linearGradient id="goldRim" x1="96" y1="72" x2="416" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="glassShine" x1="128" y1="40" x2="360" y2="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#royalBg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="104" stroke="url(#goldRim)" stroke-opacity="0.45" stroke-width="4"/>
+  <path d="M128 24H384C436 24 476 64 484 116C395 162 246 196 42 204C30 172 24 146 24 128C24 70.56 70.56 24 128 24Z" fill="url(#glassShine)"/>
+
+  <!-- Royal Crown Crest -->
+  <path d="M180 182L198 134L256 168L314 134L332 182H180Z" fill="url(#goldRim)"/>
+  <circle cx="198" cy="124" r="9" fill="#FDE68A"/>
+  <circle cx="256" cy="112" r="11" fill="#FEF3C7"/>
+  <circle cx="314" cy="124" r="9" fill="#FDE68A"/>
+
+  <!-- Academic Open Tome & Shield -->
+  <path d="M132 220C132 206.745 142.745 196 156 196H226C240.359 196 252 207.641 252 222V368C236 356 212 350 186 350H156C142.745 350 132 339.255 132 326V220Z" fill="#FFFFFF" fill-opacity="0.96"/>
+  <path d="M380 220C380 206.745 369.255 196 356 196H286C271.641 196 260 207.641 260 222V368C276 356 300 350 326 350H356C369.255 350 380 339.255 380 326V220Z" fill="#E0ECFF" fill-opacity="0.96"/>
+
+  <!-- Precision Spine & Pages Accent -->
+  <rect x="251" y="210" width="10" height="160" rx="5" fill="url(#goldRim)"/>
+  <path d="M162 244H224M162 276H224M162 308H206" stroke="#1D4ED8" stroke-width="12" stroke-linecap="round"/>
+  <path d="M288 244H350M288 276H350M306 308H350" stroke="#1E40AF" stroke-width="12" stroke-linecap="round"/>
+
+  <!-- Subtle Excellence Check Crest -->
+  <circle cx="348" cy="348" r="46" fill="#0B1324" stroke="url(#goldRim)" stroke-width="6"/>
+  <path d="M328 349L342 363L370 333" stroke="#FDE68A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
