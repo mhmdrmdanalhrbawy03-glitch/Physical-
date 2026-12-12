@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "0ead4d1cbe597b04a47c16e0fc3bb7fc"
   }, {
     "url": "index.html",
-    "revision": "279715824177a63c912b76fa202bbdb2"
+    "revision": "59a1333c8730d8a9907d9c376e2173be"
   }, {
     "url": "icon.svg",
     "revision": "a8fde74558ff73867711888f568c3871"
@@ -107,10 +107,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/react-vendor-feUE8fck.js",
     "revision": null
   }, {
-    "url": "assets/index-NnTkPPzr.js",
+    "url": "assets/index-oCxadlwz.js",
     "revision": null
   }, {
-    "url": "assets/index-B7BN5dKM.css",
+    "url": "assets/index-DGHHKBKZ.css",
     "revision": null
   }, {
     "url": "assets/icons-FOM959Mt.js",
@@ -119,43 +119,43 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/firebase-JTFKTwic.js",
     "revision": null
   }, {
-    "url": "assets/SupportModal-BTRm-xdL.js",
+    "url": "assets/SupportModal-DZcMlOKI.js",
     "revision": null
   }, {
-    "url": "assets/SupportAttachmentsView-B3wQ8U2Y.js",
+    "url": "assets/SupportAttachmentsView-Ct21ALVr.js",
     "revision": null
   }, {
-    "url": "assets/SubjectExamsModal-C_dSDc7P.js",
+    "url": "assets/SubjectExamsModal-CyO8OiQ_.js",
     "revision": null
   }, {
-    "url": "assets/StudentAccountModal-DEErnSzI.js",
+    "url": "assets/StudentAccountModal-Dd5BykYe.js",
     "revision": null
   }, {
-    "url": "assets/QuranHadithSection-DWkxdPJF.js",
+    "url": "assets/QuranHadithSection-CI8GluCP.js",
     "revision": null
   }, {
     "url": "assets/LegalPolicyModal-6HkGhlr2.js",
     "revision": null
   }, {
-    "url": "assets/InstructionVideoPlayer-CkbGrZuJ.js",
+    "url": "assets/InstructionVideoPlayer-D8O1ePEb.js",
     "revision": null
   }, {
-    "url": "assets/ExamSetupModal-CSjN-zd8.js",
+    "url": "assets/ExamSetupModal-BEy0oqDk.js",
     "revision": null
   }, {
-    "url": "assets/ExamRunner-D9jo0Zz1.js",
+    "url": "assets/ExamRunner-D2k3ZfWG.js",
     "revision": null
   }, {
-    "url": "assets/ExamResults-ey6nr2zf.js",
+    "url": "assets/ExamResults-CQXReKDa.js",
     "revision": null
   }, {
-    "url": "assets/CustomExamViewerModal-VZdzgvs7.js",
+    "url": "assets/CustomExamViewerModal-Bolp6KfH.js",
     "revision": null
   }, {
-    "url": "assets/CustomExamLaunchModal-DoUYB1Qy.js",
+    "url": "assets/CustomExamLaunchModal-q6jpvkHZ.js",
     "revision": null
   }, {
-    "url": "assets/AdminDashboardModal-C6T7Ow-s.js",
+    "url": "assets/AdminDashboardModal-BRbjeNVd.js",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
