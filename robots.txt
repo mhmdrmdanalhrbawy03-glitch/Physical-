@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mhmdrmdanalhrbawy03-glitch.github.io/Physical-/sitemap.xml
